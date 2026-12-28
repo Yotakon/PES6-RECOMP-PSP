@@ -135,6 +135,14 @@ int pes6_p6vk3d_view_wide(void) {
     return w < 480 ? 480 : w > 1024 ? 1024 : w;
 }
 
+/* Reparto del tiempo por cuadro de P6VK, a pes6.log cada 300 cuadros: preparar los lotes (CPU),
+ * dibujar y traer la imagen de la GPU (la CPU espera) y copiarla para mostrarla. */
+static double ms_now(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec * 1e3 + t.tv_nsec / 1e6;
+}
+
 static const uint8_t *render_stream(uint32_t fb, int *w, int *h) {
     static const float ident[16] = { 1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  0, 0, 0, 1 };
     static uint8_t *out;
@@ -142,13 +150,18 @@ static const uint8_t *render_stream(uint32_t fb, int *w, int *h) {
     g_have_px = 0;
     g_stream = 1; g_owners = 0;
     if (!ensure_engine()) { g_no_engine = 1; return NULL; }
+    static double sum[3];
+    static int frames;
+    const double t0 = ms_now();
     /* sin primitivas ni contenido: el framebuffer es lo que escribio la CPU */
     if (!pes6_p6vk2d_submit(g_e, fb & 0x1FFFFF, g_base_w, 1, scene_3d())) return NULL;
     char err[512] = "";
+    const double t1 = ms_now();
     if (render_frame_scene_overlay(g_e, NULL, 0, ident, NULL, 0, err, sizeof err) != 0) {
         if (g_fail_log++ < 4) fprintf(stderr, "[p6vk3d] cuadro fallido: %s\n", err);
         return NULL;
     }
+    const double t2 = ms_now();
     int ew = 0, eh = 0;
     const uint8_t *px = render_engine_pixels(g_e, &ew, &eh);
     if (!px || ew <= 0 || eh <= 0) return NULL;
@@ -157,6 +170,12 @@ static const uint8_t *render_stream(uint32_t fb, int *w, int *h) {
     if (n > cap) { uint8_t *p = (uint8_t *)realloc(out, n); if (!p) return NULL; out = p; cap = n; }
     memcpy(out, px, n);
     for (size_t i = 3; i < n; i += 4) out[i] = 0xFF;
+    sum[0] += t1 - t0; sum[1] += t2 - t1; sum[2] += ms_now() - t2;
+    if (++frames == 300) {
+        fprintf(stderr, "[p6vk] ms por cuadro: lotes %.2f, GPU %.2f, copia %.2f\n",
+                sum[0] / frames, sum[1] / frames, sum[2] / frames);
+        sum[0] = sum[1] = sum[2] = 0; frames = 0;
+    }
     if (w) *w = ew;
     if (h) *h = eh;
     return out;
