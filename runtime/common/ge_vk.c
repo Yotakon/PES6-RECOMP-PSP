@@ -2321,9 +2321,7 @@ static void gl_flush(void) {
     rs.last = last_of; rs.end_frame = g_end_frame;
     cloth_vk_record(cb);              /* before the passes that read its offsets */
     p2d_record_uploads(cb);
-    const uint64_t me = med_now();
     for (uint32_t i = 0; i < g_ncmds; i++) { rs.idx = (int)i; gl_run(cb, &rs, &g_cmds[i]); }
-    g_med[MED_SEND] += med_now() - me;
     vk_end_pass(cb, &rs);
     vkEndCommandBuffer(cb);
     vk_up_flush();                   /* the textures this frame needed, one submit, before the draws */

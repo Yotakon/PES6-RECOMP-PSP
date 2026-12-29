@@ -4,7 +4,7 @@
  * Included by ge_vk.c: the render targets, the render pass and the frame's command order belong to
  * the host, so 2D and 3D compose in the order the game issued them (a 2D draw is one entry of the
  * host's command list). The mods' texture replacements and swaps come through texture_setup (ge.c).
- * PES6_P6VK=0 turns it off (everything back through the GE); PES6_P6VK=exact keeps every primitive
+ * Off by default (slower than the GE on the device); PES6_P6VK=1 turns it on; PES6_P6VK=exact keeps every primitive
  * on the exact shader instead of the native path (p6vk2d_fast.c). */
 
 #include <stddef.h>
@@ -86,7 +86,7 @@ static struct {
     uint32_t warned;
 } P2;
 
-static int p2d_on(void) { return P2.on && G.on && !g_med_old; }
+static int p2d_on(void) { return P2.on && G.on; }
 
 static void p2d_warn(uint32_t bit, const char *what, uint32_t value) {
     if (P2.warned & bit) return;
@@ -130,7 +130,7 @@ static void p2d_append(const p2d_draw *nd, int fbo);
 
 static int p2d_init(void) {
     const char *e = getenv("PES6_P6VK");
-    if (e && *e == '0') { fprintf(stderr, "p6vk2d: off (PES6_P6VK=0)\n"); return 0; }
+    if (!e || *e == '0') { fprintf(stderr, "p6vk2d: off (PES6_P6VK=1 turns it on)\n"); return 0; }
     VkDescriptorSetLayoutBinding b = { 0, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL };
     VkDescriptorSetLayoutCreateInfo li = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
     li.bindingCount = 1; li.pBindings = &b;
@@ -176,7 +176,6 @@ static void p2d_frame_begin(int slot) {
     if (!P2.on) return;
     P2.fr[slot].vused = P2.fr[slot].uused = 0;
     p3d_reset(slot);
-    med_frame(P2.on);
 }
 
 /* ---- textures --------------------------------------------------------------------------------- */

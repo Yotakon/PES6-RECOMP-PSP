@@ -80,52 +80,6 @@ enum {
     C_TRKICK = 0xEA, C_TRSRCPOS = 0xEB, C_TRDSTPOS = 0xEC, C_TRSIZE = 0xEE,
 };
 
-/* Measuring build: what each step of a draw costs on the device, written to the log. Every MED_FRAMES
- * GE frames the engine changes (P6VK, then the GE's own path), so one match measures both. */
-#if defined(__x86_64__)
-#include <x86intrin.h>
-#endif
-static inline uint64_t med_now(void) {
-#if defined(__aarch64__)
-    uint64_t t; __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t)); return t;
-#elif defined(__x86_64__)
-    return __rdtsc();
-#else
-    return 0;
-#endif
-}
-enum { MED_DRAW, MED_SEND, MED_SETUP, MED_VERTS_OLD, MED_2D, MED_TEX, MED_INDEX, MED_VERTS, MED_BLOCK, MED_P6M, MED_N };
-#define MED_FRAMES 600
-static uint64_t g_med[MED_N], g_med_draws;
-extern uint32_t pes6_med_cloth_us, pes6_med_cloth_steps;   /* p6mbody.c: shirt physics, on its own threads */
-static int g_med_old;                  /* this stretch is drawn by the GE's path */
-
-static void med_frame(int p6vk_present) {
-    static uint32_t frames;
-    static uint64_t t0;
-    static struct timespec w0;
-    struct timespec w;
-    if (frames && frames < MED_FRAMES) { frames++; return; }
-    clock_gettime(CLOCK_MONOTONIC, &w);
-    const uint64_t t = med_now();
-    if (frames && t > t0 && g_med_draws) {
-        const double ns = (w.tv_sec - w0.tv_sec) * 1e9 + (double)(w.tv_nsec - w0.tv_nsec);
-        const double us = ns / 1e3 / (double)(t - t0);          /* one tick */
-        const double pd = us / (double)g_med_draws, pf = us / 1e3 / frames;
-        fprintf(stderr, "[medida] motor=%s cuadros=%u segundos=%.1f dibujos_por_cuadro=%.0f | ms_por_cuadro: preparar=%.2f enviar=%.2f | "
-                "us_por_dibujo: preparar=%.2f enviar=%.2f estado=%.2f vertices_ge=%.2f 2d=%.2f textura=%.2f indices=%.2f vertices=%.2f bloque=%.2f | modelos_p6m_ms_por_cuadro=%.2f fisica_cpu_ms_por_cuadro=%.2f telas_por_cuadro=%.1f\n",
-                g_med_old || !p6vk_present ? "anterior" : "P6VK", frames, ns / 1e9, (double)g_med_draws / frames,
-                g_med[MED_DRAW] * pf, g_med[MED_SEND] * pf,
-                g_med[MED_DRAW] * pd, g_med[MED_SEND] * pd, g_med[MED_SETUP] * pd, g_med[MED_VERTS_OLD] * pd, g_med[MED_2D] * pd,
-                g_med[MED_TEX] * pd, g_med[MED_INDEX] * pd, g_med[MED_VERTS] * pd, g_med[MED_BLOCK] * pd,
-                g_med[MED_P6M] * pf, __atomic_load_n(&pes6_med_cloth_us, __ATOMIC_RELAXED) / 1e3 / frames,
-                (double)__atomic_load_n(&pes6_med_cloth_steps, __ATOMIC_RELAXED) / frames);
-        g_med_old = p6vk_present ? !g_med_old : 0;
-    }
-    memset(g_med, 0, sizeof g_med); g_med_draws = 0; __atomic_store_n(&pes6_med_cloth_us, 0, __ATOMIC_RELAXED); __atomic_store_n(&pes6_med_cloth_steps, 0, __ATOMIC_RELAXED);
-    w0 = w; t0 = t; frames = 1;
-}
-
 static struct {
     uint32_t cmd[256];           /* last argument written to each register */
     float    world[12], view[12], proj[16], tgen[12];
@@ -3177,9 +3131,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
 #if defined(PES6_HAVE_GL) && defined(PES6_USE_VK)
     /* The 2D is P6VK's (p6vk2d.c): through-mode triangles and sprites never reach the GE's path. */
     if (f.through && type >= 3 && type <= 6 && p2d_on()) {
-        const uint64_t m2 = med_now();
         if (!g_nodraw) p2d_prim(type, count);
-        g_med[MED_2D] += med_now() - m2;
         if (f.idx) S.iaddr += count * ISZ[f.idx];
         else       S.vaddr += count * stride;
         return;
@@ -3187,7 +3139,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
 #endif
 
     draw_ctx c;
-    const uint64_t ms = med_now(); int drawable = !g_nodraw && count && stride && f.pos && draw_setup(&c); g_med[MED_SETUP] += med_now() - ms;
+    int drawable = !g_nodraw && count && stride && f.pos && draw_setup(&c);
     if (drawable && !(type == 3 || type == 4 || type == 5 || type == 6)) {
         g_stats.skipped_prims++;             /* points and lines */
         drawable = 0;
@@ -3324,7 +3276,6 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             const pes6_ge_mesh *bm = NULL;
             struct timespec t0, t1, t2;
             clock_gettime(CLOCK_MONOTONIC, &t0);
-            const uint64_t mm = med_now();
             /* la orden en curso y los CALL que llevan a ella, de dentro afuera (docs/88) */
             uint32_t at[1 + CALL_DEPTH];
             int nat = 0;
@@ -3338,7 +3289,6 @@ GE_STAGE static void draw_prim(uint32_t arg) {
                 drawable = 0;
             }
             clock_gettime(CLOCK_MONOTONIC, &t2);
-            g_med[MED_P6M] += med_now() - mm;
             body_cost((uint64_t)((t1.tv_sec - t0.tv_sec) * 1000000000ll + (t1.tv_nsec - t0.tv_nsec)),
                       (uint64_t)((t2.tv_sec - t1.tv_sec) * 1000000000ll + (t2.tv_nsec - t1.tv_nsec)));
         }
@@ -3354,12 +3304,10 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             if (!g_mesh_env) mesh_env();
             if (g_mesh && c.textured) {
                 uint32_t ta = ((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0];
-                const uint64_t mm = med_now();
                 sub = hook_mesh(ta & 0x0FFFFFFFu, c.tex.w, c.tex.h);
-                g_med[MED_P6M] += med_now() - mm;
             }
         }
-        if (sub) { const uint64_t mm = med_now(); mesh_draw(sub, &c); g_med[MED_P6M] += med_now() - mm; g_mesh_skip = 1;
+        if (sub) { mesh_draw(sub, &c); g_mesh_skip = 1;
             g_mesh_tex = (((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0]) & 0x0FFFFFFFu;
             g_mesh_node = g_node; g_mesh_skipped = 0; }
 
@@ -3371,7 +3319,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
 #endif
         if (drawable && !sub) {
         if (chain_m && own) vshared_matrix(&sh);  /* P6VK could not take it after all */
-        uint32_t n = 0; const uint64_t mv = med_now();
+        uint32_t n = 0;
         for (uint32_t i = 0; i < count && i < MAX_VERTS; i++, n++) {
             uint32_t index = i;
             if (f.idx) {
@@ -3449,7 +3397,6 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             }
         }
 
-        g_med[MED_VERTS_OLD] += med_now() - mv;
         if (g_debug_prims > 0 && g_stats.prims > g_debug_skip &&
             (!g_debug_at || psp_display_vblanks() >= g_debug_at)) {
             /* PES6_GE_DEBUG=N[,skip]: describe N primitives after `skip`. */
@@ -3735,7 +3682,7 @@ static void run_list(ge_list *l) {
         switch (cmd) {
         case C_VADDR: S.vaddr = rel_addr(arg); break;
         case C_IADDR: S.iaddr = rel_addr(arg); break;
-        case C_PRIM:  { if (G2.on) ge2_compare(arg); const uint64_t m0 = med_now(); draw_timed(arg); g_med[MED_DRAW] += med_now() - m0; g_med_draws++; } break;
+        case C_PRIM:  if (G2.on) ge2_compare(arg); draw_timed(arg); break;
         case C_BEZIER: case C_SPLINE: g_stats.skipped_prims++; break;
         case C_BBOX:  break;                 /* treated as "visible" */
         case C_BJUMP: break;                 /* ...so the conditional skip is not taken */
