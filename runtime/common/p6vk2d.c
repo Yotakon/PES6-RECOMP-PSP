@@ -180,11 +180,21 @@ static void p2d_frame_begin(int slot) {
 
 /* ---- textures --------------------------------------------------------------------------------- */
 
+/* Every byte counts, as before; four chains run side by side so the CPU does not wait on each multiply. */
 static uint64_t p2d_hash(const void *p, size_t n, uint64_t h) {
     const uint8_t *b = (const uint8_t *)p;
+    const uint64_t K = 1099511628211ull;
     size_t i = 0;
-    for (; i + 8 <= n; i += 8) { uint64_t w; memcpy(&w, b + i, 8); h = (h ^ w) * 1099511628211ull; }
-    for (; i < n; i++) h = (h ^ b[i]) * 1099511628211ull;
+    if (n >= 32) {
+        uint64_t a = h, c = h ^ 0x9E3779B97F4A7C15ull, d = h ^ 0xC2B2AE3D27D4EB4Full, e = h ^ 0x165667B19E3779F9ull;
+        for (; i + 32 <= n; i += 32) {
+            uint64_t w[4]; memcpy(w, b + i, 32);
+            a = (a ^ w[0]) * K; c = (c ^ w[1]) * K; d = (d ^ w[2]) * K; e = (e ^ w[3]) * K;
+        }
+        h = (((((a * K) ^ c) * K) ^ d) * K) ^ e;
+    }
+    for (; i + 8 <= n; i += 8) { uint64_t w; memcpy(&w, b + i, 8); h = (h ^ w) * K; }
+    for (; i < n; i++) h = (h ^ b[i]) * K;
     return h;
 }
 
