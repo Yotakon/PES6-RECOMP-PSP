@@ -3225,13 +3225,6 @@ static _Atomic int g_ltext_state;                /* 0 none, 1 asked, 2 answered 
 static int g_ltext_ok;
 static char g_ltext[96];
 
-/* The engine running now (libpes6_gl.so / libpes6_vk.so, loader.c): changing the Graphics row
- * relaunches the app so the loader picks the other one. */
-#ifdef PES6_USE_VK
-#define RUNNING_GFX GFX_VK
-#else
-#define RUNNING_GFX GFX_GL
-#endif
 static void restart_app(void) {
     JavaVM *vm = g_app->activity->vm;
     JNIEnv *env = NULL;
@@ -3385,8 +3378,6 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
         }
         snprintf(settings.version, sizeof settings.version, "%s", v[i].id);
         pes6_settings_save(&settings, io_root);
-        if (settings.gfx != RUNNING_GFX && !getenv("PES6_GFX_FALLBACK")) restart_app();
-        /* the other engine: relaunch */
     }
     if (i < 0) i = 0;
     pes6_settings_current = settings;
@@ -3869,15 +3860,6 @@ void android_main(struct android_app *app) {
 #endif
     if (pes6_ge_gl_enable(scale) != 0) {
         LOGE("GPU rasterizer failed to start");
-#ifdef PES6_USE_VK
-        {   /* no usable Vulkan on this phone: back to OpenGL ES and relaunch */
-            pes6_settings fix;
-            pes6_settings_load(&fix, dir);
-            fix.gfx = GFX_GL;
-            pes6_settings_save(&fix, dir);
-            restart_app();
-        }
-#endif
         return;
     }
 #ifdef PES6_USE_VK

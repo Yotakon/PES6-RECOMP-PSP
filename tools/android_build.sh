@@ -107,19 +107,19 @@ TERMUX_CMAKE=()
 cmake -S "$ROOT/runtime/android" -B "$ROOT/runtime/android/build" \
       -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" "${TERMUX_CMAKE[@]}" \
       -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-26 -DCMAKE_BUILD_TYPE=Release \
-      -DPES6_APP_VERSION="$VERSION" -DPES6_PRODUCT_VERSION="$PRODUCT" -DPES6_LOBBY_SERVER="${PES6_LOBBY_SERVER:-}" -DPES6_VULKAN="$([ -n "${VULKAN:-}" ] && echo ON || echo OFF)" $(eboot_defs) > "$OUT.cmake.log" 2>&1 \
+      -DPES6_APP_VERSION="$VERSION" -DPES6_PRODUCT_VERSION="$PRODUCT" -DPES6_LOBBY_SERVER="${PES6_LOBBY_SERVER:-}" $(eboot_defs) > "$OUT.cmake.log" 2>&1 \
   || { mkdir -p "$OUT"; tail -20 "$OUT.cmake.log"; exit 1; }
 cmake --build "$ROOT/runtime/android/build" -j"${JOBS:-3}"
 # The lobby server must really be in the library (a wrong source path once left it out silently).
-if [ -n "${PES6_LOBBY_SERVER:-}" ] && ! strings -a "$ROOT/runtime/android/build/libpes6_gl.so" | grep -xF "$PES6_LOBBY_SERVER" >/dev/null; then
-    echo "PES6_LOBBY_SERVER=$PES6_LOBBY_SERVER is not in libpes6_gl.so"; exit 1
+if [ -n "${PES6_LOBBY_SERVER:-}" ] && ! strings -a "$ROOT/runtime/android/build/libpes6_vk.so" | grep -xF "$PES6_LOBBY_SERVER" >/dev/null; then
+    echo "PES6_LOBBY_SERVER=$PES6_LOBBY_SERVER is not in libpes6_vk.so"; exit 1
 fi
 
 # the work files go; the APKs already built stay (bundle, mods and iso live side by side)
 mkdir -p "$OUT"; find "$OUT" -mindepth 1 -maxdepth 1 ! -name '*.apk' -exec rm -rf {} +
 mkdir -p "$OUT/pkg/lib/$ABI"
-# libpes6.so picks the engine (loader.c); libpes6_gl.so / libpes6_vk.so are the game itself
-for lib in libpes6.so libpes6_gl.so libpes6_vk.so; do
+# libpes6.so loads the game (loader.c); libpes6_vk.so is the game itself
+for lib in libpes6.so libpes6_vk.so; do
     [ -f "$ROOT/runtime/android/build/$lib" ] || continue
     if [ "$TERMUX" = 1 ]; then STRIP=llvm-strip; else STRIP=$("$NDK/toolchains/llvm/prebuilt/"*/bin/llvm-strip -h >/dev/null 2>&1 && echo "$NDK/toolchains/llvm/prebuilt/"*/bin/llvm-strip); fi
     "$STRIP" -o "$OUT/pkg/lib/$ABI/$lib" "$ROOT/runtime/android/build/$lib"

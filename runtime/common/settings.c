@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define DEFAULTS { MOVE_STICK, 1, HAND_RIGHT, 1, CTRL_CLASSIC, RES_AUTO, QUALITY_NORMAL, SCREEN_FULL, GFX_GL, MATCH_60, "", "", "", 100, 100, 100, 0, LATENCY_NORMAL, 1, { 0 }, CHANNEL_ASK, GAME_CTRL_PS2, BAR_PS2, 0, 1 }
+#define DEFAULTS { MOVE_STICK, 1, HAND_RIGHT, 1, CTRL_CLASSIC, RES_AUTO, QUALITY_NORMAL, SCREEN_FULL, MATCH_60, "", "", "", 100, 100, 100, 0, LATENCY_NORMAL, 1, { 0 }, CHANNEL_ASK, GAME_CTRL_PS2, BAR_PS2, 0, 1 }
 
 pes6_settings pes6_settings_current = DEFAULTS;
 
@@ -73,7 +73,6 @@ void pes6_settings_load(pes6_settings *s, const char *io_root) {
         else if (!strcmp(line, "screen")) s->screen = clampi(atoi(v), 0, SCREEN_COUNT - 1);
         else if (!strcmp(line, "layout")) seen_layout = atoi(v) >= 2;   /* an older file than that: the default */
         else if (!strcmp(line, "camera")) {}   /* removed setting: old files still load */
-        else if (!strcmp(line, "gfx")) s->gfx = v[0] == 'v' ? GFX_VK : GFX_GL;
         else if (!strcmp(line, "vol")) s->vol = percent(v, 100);
         else if (!strcmp(line, "vol_music")) s->vol_music = percent(v, 100);
         else if (!strcmp(line, "vol_amb")) s->vol_amb = percent(v, 100);
@@ -150,9 +149,9 @@ int pes6_settings_save(const pes6_settings *s, const char *io_root) {
     pes6_config_path(path, sizeof path, root, "settings.txt");
     FILE *f = fopen(path, "w");
     if (!f) return -1;
-    fprintf(f, "layout=2\nmove=%d\nedge_run=%d\nhand=%d\ngpu=%d\ncontrols=%d\nres=%d\nquality=%d\nscreen=%d\ngfx=%s\nrate=%d\nversion=%s\nnet_name=%s\nlobby=%s\nvol=%d\nvol_music=%d\nvol_amb=%d\nmono=%d\nlatency=%d\npad_on=%d\npad=%d,%d,%d,%d,%d,%d,%d,%d\nchannel=%d\ngame_controls=%d\npower_bar=%d\nshirt_physics=%d\ncommentary=%d\n",
+    fprintf(f, "layout=2\nmove=%d\nedge_run=%d\nhand=%d\ngpu=%d\ncontrols=%d\nres=%d\nquality=%d\nscreen=%d\nrate=%d\nversion=%s\nnet_name=%s\nlobby=%s\nvol=%d\nvol_music=%d\nvol_amb=%d\nmono=%d\nlatency=%d\npad_on=%d\npad=%d,%d,%d,%d,%d,%d,%d,%d\nchannel=%d\ngame_controls=%d\npower_bar=%d\nshirt_physics=%d\ncommentary=%d\n",
             s->move, s->rim_run, s->hand, s->gpu, s->controls, s->res, s->quality, s->screen,
-            s->gfx == GFX_VK ? "vk" : "gl", s->rate, s->version, s->net_name, s->lobby,
+            s->rate, s->version, s->net_name, s->lobby,
             s->vol, s->vol_music, s->vol_amb, s->mono, s->latency, s->pad,
             s->padmap[0], s->padmap[1], s->padmap[2], s->padmap[3], s->padmap[4], s->padmap[5], s->padmap[6], s->padmap[7], s->channel,
             s->game_controls, s->power_bar, s->shirt_physics, s->commentary);
