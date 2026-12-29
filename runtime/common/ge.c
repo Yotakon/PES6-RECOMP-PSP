@@ -113,7 +113,7 @@ static void med_frame(int p6vk_present) {
         const double us = ns / 1e3 / (double)(t - t0);          /* one tick */
         const double pd = us / (double)g_med_draws, pf = us / 1e3 / frames;
         fprintf(stderr, "[medida] motor=%s cuadros=%u segundos=%.1f dibujos_por_cuadro=%.0f | ms_por_cuadro: preparar=%.2f enviar=%.2f | "
-                "us_por_dibujo: preparar=%.2f enviar=%.2f estado=%.2f vertices_ge=%.2f 2d=%.2f textura=%.2f indices=%.2f vertices=%.2f bloque=%.2f | modelos_p6m_ms_por_cuadro=%.2f fisica_ms_por_cuadro=%.2f fisica_pasos_por_cuadro=%.1f\n",
+                "us_por_dibujo: preparar=%.2f enviar=%.2f estado=%.2f vertices_ge=%.2f 2d=%.2f textura=%.2f indices=%.2f vertices=%.2f bloque=%.2f | modelos_p6m_ms_por_cuadro=%.2f fisica_cpu_ms_por_cuadro=%.2f telas_por_cuadro=%.1f\n",
                 g_med_old || !p6vk_present ? "anterior" : "P6VK", frames, ns / 1e9, (double)g_med_draws / frames,
                 g_med[MED_DRAW] * pf, g_med[MED_SEND] * pf,
                 g_med[MED_DRAW] * pd, g_med[MED_SEND] * pd, g_med[MED_SETUP] * pd, g_med[MED_VERTS_OLD] * pd, g_med[MED_2D] * pd,
@@ -3324,6 +3324,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             const pes6_ge_mesh *bm = NULL;
             struct timespec t0, t1, t2;
             clock_gettime(CLOCK_MONOTONIC, &t0);
+            const uint64_t mm = med_now();
             /* la orden en curso y los CALL que llevan a ella, de dentro afuera (docs/88) */
             uint32_t at[1 + CALL_DEPTH];
             int nat = 0;
@@ -3337,6 +3338,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
                 drawable = 0;
             }
             clock_gettime(CLOCK_MONOTONIC, &t2);
+            g_med[MED_P6M] += med_now() - mm;
             body_cost((uint64_t)((t1.tv_sec - t0.tv_sec) * 1000000000ll + (t1.tv_nsec - t0.tv_nsec)),
                       (uint64_t)((t2.tv_sec - t1.tv_sec) * 1000000000ll + (t2.tv_nsec - t1.tv_nsec)));
         }
