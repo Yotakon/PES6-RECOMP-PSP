@@ -2046,6 +2046,7 @@ static void p2d_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
         bi.renderPass = G.rpv[v]; bi.framebuffer = tg->fb; bi.renderArea.extent.width = (uint32_t)tg->w; bi.renderArea.extent.height = (uint32_t)tg->h;
         bi.clearValueCount = 2; bi.pClearValues = cv;
         vkCmdBeginRenderPass(cb, &bi, VK_SUBPASS_CONTENTS_INLINE);
+        B3.valid = 0;
         rs->tgt = cmd->st.fbo;
         G.target_switches++;
         if (clear) { rs->pipe = VK_NULL_HANDLE; rs->set = VK_NULL_HANDLE; rs->xoff = ~0u; rs->fixed = -1; G.draws++; return; }
@@ -2061,6 +2062,7 @@ static void p2d_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
 /* Apply one command's state and draw it from the bound vertex buffer. */
 static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
     if (cmd->p2d) { p2d_run(cb, rs, cmd); return; }
+    B3.valid = 0;
     const gl_state *st = &cmd->st;
     const int s = G.scale;
     int began = 0;

@@ -884,8 +884,21 @@ static void p2d_append(const p2d_draw *nd, int fbo) {
 
 /* ---- recording (from gl_flush) ----------------------------------------------------------------- */
 
+/* What the last 3D draw left bound in the command buffer: the next one only sends what differs.
+ * Invalid as soon as anything else records (another kind of draw, a new pass, a new buffer). */
+static struct {
+    int valid, slot, wide;
+    p2df_key key;
+    VkPipeline pipe;
+    VkRect2D sc;
+    VkDescriptorSet tex[2];
+    p2df_pc pc;
+    float blendc[4];
+} B3;
+
 /* The textures of the queued draws, before the first render pass of the command buffer. */
 static void p2d_record_uploads(VkCommandBuffer cb) {
+    B3.valid = 0;
     if (!P2.on) return;
     if (!P2.white_ready) {
         P2.white_ready = 1;
@@ -973,11 +986,58 @@ static void p2d_barrier(VkCommandBuffer cb) {
                          VK_DEPENDENCY_BY_REGION_BIT, 1, &mb, 0, NULL, 0, NULL);
 }
 
+static void p3d_record(VkCommandBuffer cb, const p2d_draw *d, const VkDescriptorSet *sets) {
+    const int s = G.scale, pad = (d->wide - 480) / 2;
+    const int all_new = !B3.valid;
+    if (all_new || memcmp(&B3.key, &d->fkey, sizeof d->fkey)) {
+        const VkPipeline p = p3d_pipeline(&d->fkey);
+        if (!p) return;
+        if (all_new || p != B3.pipe) vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
+        B3.pipe = p; B3.key = d->fkey;
+    }
+    if (all_new || d->wide != B3.wide) {
+        const VkViewport vp = { 0, 0, (float)(d->wide * s), (float)(272 * s), 0.0f, 1.0f };
+        vkCmdSetViewport(cb, 0, 1, &vp);
+        B3.wide = d->wide;
+    }
+    VkRect2D sc;
+    if (pad && d->sx0 <= 0 && d->sx1 >= 479) { sc.offset.x = 0; sc.extent.width = (uint32_t)(d->wide * s); }
+    else { sc.offset.x = (d->sx0 + pad) * s; sc.extent.width = (uint32_t)((d->sx1 - d->sx0 + 1) * s); }
+    sc.offset.y = d->sy0 * s; sc.extent.height = (uint32_t)((d->sy1 - d->sy0 + 1) * s);
+    if (all_new || memcmp(&sc, &B3.sc, sizeof sc)) { vkCmdSetScissor(cb, 0, 1, &sc); B3.sc = sc; }
+    if (all_new || sets[0] != B3.tex[0] || sets[1] != B3.tex[1]) {
+        vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, P3.pl, 0, 2, sets, 0, NULL);
+        B3.tex[0] = sets[0]; B3.tex[1] = sets[1];
+    }
+    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, P3.pl, 2, 1, &P3.fr[d->slot].set, 1, &d->uoff);
+    if (all_new || memcmp(&B3.pc, &d->fpc, sizeof d->fpc)) {
+        vkCmdPushConstants(cb, P3.pl, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof d->fpc, &d->fpc);
+        B3.pc = d->fpc;
+    }
+    if (all_new || memcmp(B3.blendc, d->blendc, sizeof d->blendc)) {
+        vkCmdSetBlendConstants(cb, d->blendc);
+        memcpy(B3.blendc, d->blendc, sizeof d->blendc);
+    }
+    /* Both buffers are bound whole, once: each draw names its place in them. */
+    if (all_new || d->slot != B3.slot) {
+        const VkDeviceSize zero = 0;
+        vkCmdBindVertexBuffers(cb, 0, 1, &P3.fr[d->slot].vb, &zero);
+        vkCmdBindIndexBuffer(cb, P3.fr[d->slot].ib, 0, VK_INDEX_TYPE_UINT16);
+        B3.slot = d->slot;
+    }
+    B3.valid = 1;
+    vkCmdDrawIndexed(cb, d->count, 1, d->ioff / 2, (int32_t)(d->first / sizeof(p3d_vert)), 0);
+}
+
 static void p2d_record(VkCommandBuffer cb, uint32_t index, int target) {
     const p2d_draw *d = &P2.draws[index];
-    const VkPipeline p = d->fast == 2 ? p3d_pipeline(&d->fkey) : d->fast ? p2df_pipeline(&d->fkey) : p2d_pipeline(&d->key);
     const VkDescriptorSet dst = d->fast ? PF.smp_set[d->smp & 3] : p2d_dst_set(target);
-    if (!p || !dst) return;
+    if (!dst) return;
+    const VkDescriptorSet sets[2] = { d->tex ? P2.tex[d->tex - 1].set : P2.white_set, d->smp >= 16 ? P3.mip_set[d->smp - 16] : dst };
+    if (d->fast == 2) { p3d_record(cb, d, sets); return; }
+    B3.valid = 0;
+    const VkPipeline p = d->fast ? p2df_pipeline(&d->fkey) : p2d_pipeline(&d->key);
+    if (!p) return;
     const int s = G.scale, pad = (d->wide - 480) / 2;
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
     const VkViewport vp = { 0, 0, (float)(d->wide * s), (float)(272 * s), 0.0f, 1.0f };
@@ -987,18 +1047,6 @@ static void p2d_record(VkCommandBuffer cb, uint32_t index, int target) {
     else { sc.offset.x = (d->sx0 + pad) * s; sc.extent.width = (uint32_t)((d->sx1 - d->sx0 + 1) * s); }
     sc.offset.y = d->sy0 * s; sc.extent.height = (uint32_t)((d->sy1 - d->sy0 + 1) * s);
     vkCmdSetScissor(cb, 0, 1, &sc);
-    const VkDescriptorSet sets[2] = { d->tex ? P2.tex[d->tex - 1].set : P2.white_set, d->smp >= 16 ? P3.mip_set[d->smp - 16] : dst };
-    if (d->fast == 2) {
-        const VkDeviceSize at = d->first;
-        const VkDescriptorSet all[3] = { sets[0], sets[1], P3.fr[d->slot].set };
-        vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, P3.pl, 0, 3, all, 1, &d->uoff);
-        vkCmdPushConstants(cb, P3.pl, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof d->fpc, &d->fpc);
-        vkCmdSetBlendConstants(cb, d->blendc);
-        vkCmdBindVertexBuffers(cb, 0, 1, &P3.fr[d->slot].vb, &at);
-        vkCmdBindIndexBuffer(cb, P3.fr[d->slot].ib, d->ioff, VK_INDEX_TYPE_UINT16);
-        vkCmdDrawIndexed(cb, d->count, 1, 0, 0, 0);
-        return;
-    }
     if (d->fast) {
         const VkDeviceSize at = d->first;
         vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, PF.pl, 0, 2, sets, 0, NULL);
