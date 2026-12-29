@@ -3582,10 +3582,37 @@ static void rec_list(const ge_list *l);
 /* PES6_GE2_CHECK=1: el recorrido nuevo (ge2_list.c) va por delante de cada tramo y se compara
  * dibujo a dibujo con el de abajo. No cambia lo que se dibuja. */
 #include "ge2_list.c"
-static struct { int on, n, at; uint64_t draws, bad; ge2_regs regs; ge2_cursor cur[MAX_LISTS]; ge2_draw d[65536]; } G2 = { .on = -1 };
-static void ge2_keep(const ge2_draw *d) { if (G2.n < 65536) G2.d[G2.n++] = *d; }
+typedef struct { ge2_draw d; uint64_t state; uint8_t changed; } ge2_seen;
+static struct { int on, n, at; uint64_t draws, bad, bad_state, same, only_mtx, tex; uint32_t last[GE2_GRUPOS];
+                ge2_regs regs; ge2_cursor cur[MAX_LISTS]; ge2_seen d[65536]; } G2 = { .on = -1 };
+
+static uint64_t ge2_mix(uint64_t h, const void *p, size_t n) {
+    const uint32_t *w = (const uint32_t *)p;
+    for (size_t i = 0; i < n / 4; i++) h = (h ^ w[i]) * 1099511628211ull;
+    return h;
+}
+static uint64_t ge2_digest(const uint32_t *reg, const float *world, const float *view, const float *proj,
+                           const float *tgen, const float *bone, const uint8_t *clut) {
+    uint64_t h = 1469598103934665603ull;
+    h = ge2_mix(h, reg, 256 * 4);
+    h = ge2_mix(h, world, 48); h = ge2_mix(h, view, 48); h = ge2_mix(h, proj, 64);
+    h = ge2_mix(h, tgen, 48); h = ge2_mix(h, bone, 384);
+    return ge2_mix(h, clut, 1024);
+}
+
+static void ge2_keep(const ge2_draw *d, const ge2_regs *r) {
+    if (G2.n == 65536) return;
+    ge2_seen *e = &G2.d[G2.n++];
+    e->d = *d;
+    e->state = ge2_digest(r->reg, r->world, r->view, r->proj, r->tgen, r->bone, r->clut);
+    e->changed = 0;
+    for (int g = 0; g < GE2_GRUPOS; g++)
+        if (r->ver[g] != G2.last[g]) { e->changed |= 1u << g; G2.last[g] = r->ver[g]; }
+}
 
 static void ge2_ahead(const ge_list *l) {
+    static int seeded;
+    if (!seeded) { seeded = 1; ge2_reset(&G2.regs); }
     ge2_cursor *c = &G2.cur[l - g_list];
     if (c->pc != l->pc) { memset(c, 0, sizeof *c); c->pc = l->pc; }   /* lista nueva */
     G2.n = G2.at = 0;
@@ -3593,15 +3620,24 @@ static void ge2_ahead(const ge_list *l) {
 }
 
 static void ge2_compare(uint32_t arg) {
-    const ge2_draw *d = G2.at < G2.n ? &G2.d[G2.at++] : NULL;
+    const ge2_seen *e = G2.at < G2.n ? &G2.d[G2.at++] : NULL;
+    const ge2_draw *d = e ? &e->d : NULL;
     const uint32_t vt = S.cmd[C_VTYPE] & 0xFFFFFF, idx = vt >> 11 & 3;
     if (!d || d->prim != arg || d->vtype != vt || d->vaddr != S.vaddr || (idx && d->iaddr != S.iaddr))
         if (G2.bad++ < 10)
             fprintf(stderr, "[ge2] distinto: prim %06x/%06x vtype %06x/%06x vaddr %08x/%08x\n",
                     d ? d->prim : 0, arg, d ? d->vtype : 0, vt, d ? d->vaddr : 0, S.vaddr);
+    if (e) {
+        if (e->state != ge2_digest(S.cmd, S.world, S.view, S.proj, S.tgen, S.bone, S.clut)) G2.bad_state++;
+        if (!e->changed) G2.same++;
+        else if (e->changed == 1u << GE2_MATRIZ) G2.only_mtx++;
+        if (e->changed & 1u << GE2_TEXTURA) G2.tex++;
+    }
     if (++G2.draws % 1000000 == 0)
-        fprintf(stderr, "[ge2] %llu dibujos comparados, %llu distintos\n",
-                (unsigned long long)G2.draws, (unsigned long long)G2.bad);
+        fprintf(stderr, "[ge2] %llu dibujos: %llu distintos, %llu con estado distinto; sin cambios %.1f%%, "
+                        "solo matrices %.1f%%, cambia textura %.1f%%\n",
+                (unsigned long long)G2.draws, (unsigned long long)G2.bad, (unsigned long long)G2.bad_state,
+                100.0 * G2.same / G2.draws, 100.0 * G2.only_mtx / G2.draws, 100.0 * G2.tex / G2.draws);
 }
 
 static void run_list(ge_list *l) {
