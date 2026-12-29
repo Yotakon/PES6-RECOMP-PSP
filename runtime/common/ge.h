@@ -235,6 +235,8 @@ void pes6_ge_hide(uint64_t lo, uint64_t hi);
  * the depth buffer and blended. view is the GE's 4x3; returns how many of out[max] it filled. */
 typedef struct { float x, y, z; uint32_t rgba; } pes6_ge_pt;
 typedef int (*pes6_ge_overlay_fn)(const float view[12], pes6_ge_pt *out, int max);
+/* Width over height of the camera the overlay is being drawn with; only inside the overlay callback. */
+float pes6_ge_overlay_aspect(void);
 void pes6_ge_set_overlay(pes6_ge_overlay_fn fn);
 /* Textured triangles from the overlay callback (weather.c: splashes and breath), one RGBA
  * texture per call, in the same world/camera space as pes6_ge_pt. Only valid while the overlay

@@ -330,6 +330,32 @@ static void streak(mesh *m, const camera *c, const float *a, const float *b, flo
     tri(m, q[1], ca, q[3], cb, q[2], cb);
 }
 
+/* ---- wider than PS2 ------------------------------------------------------- */
+
+/* PES 6 PS2 makes its rain and snow for a 4:3 picture. On a wider one the same field is repeated to
+ * the sides (the simulation, the drop sizes and the density stay PS2's): `half` is half the field's
+ * width, `wide` how much wider than 4:3 the camera is. off[] gets the x, z shifts at which to draw
+ * the element at p: always none, plus the copies that fall in the side bands. */
+#define WIDE_COPIES 25
+static int wide_copies(const camera *c, const float centre[3], float half, float wide, const float p[3],
+                       float off[WIDE_COPIES][2]) {
+    off[0][0] = off[0][1] = 0.0f;
+    int n = 1;
+    const float len = sqrtf(c->right[0] * c->right[0] + c->right[2] * c->right[2]);
+    if (wide <= 1.0f || len <= 0.0f) return n;
+    const float rx = c->right[0] / len, rz = c->right[2] / len;
+    for (int a = -2; a <= 2; a++)
+        for (int b = -2; b <= 2; b++) {
+            if (!a && !b) continue;
+            const float dx = (float)a * 2.0f * half, dz = (float)b * 2.0f * half;
+            const float x = p[0] + dx - centre[0], z = p[2] + dz - centre[2];
+            const float side = fabsf(x * rx + z * rz), ahead = fabsf(z * rx - x * rz);
+            if (side <= half || side > half * wide || ahead > half) continue;
+            off[n][0] = dx; off[n][1] = dz; n++;
+        }
+    return n;
+}
+
 /* ---- salpicaduras (0x18E140 / 0x18DB60) ----------------------------------- */
 
 #define SPLASH_N 12
@@ -962,7 +988,11 @@ static void vaho_draw(const float view[12]) {
 /* 0x184200 / 0x1D3FF0: copos como quads texturados 0x2B01 (UV 0x397110: 0.9375..1,
  * 0..0.0625; el indice impar voltea U), tamano (i&3)*2+12 en unidades logicas (x0.2 en
  * vista) y color 200 -> GS 100 -> 0xC8 normalizado. */
-static void snow_draw(const float view[12]) {
+static void snow_draw(const float view[12], float wide) {
+    camera cam;
+    camera_from(view, &cam);
+    const float centre[3] = { -PS2_TO_WORLD * (W.origin[0] + 800.0f), 0.0f, PS2_TO_WORLD * (W.origin[2] + 800.0f) };
+    float off[WIDE_COPIES][2];
     wx_tex_init();
     wx_buf_begin(g_wx_tex_top, WX_TEX2BT_W, WX_TEX2BT_H);
     const float rx[3] = { view[0], view[3], view[6] };
@@ -982,17 +1012,21 @@ static void snow_draw(const float view[12]) {
         static const float cxv[4] = { -1, 1, 1, -1 };
         static const float cyv[4] = { -1, -1, 1, 1 };
         const float *uv = UV[i & 1];
+        const float at[3] = { cx, cy, cz };
+        const int copies = wide_copies(&cam, centre, 800.0f * PS2_TO_WORLD, wide, at, off);
+        for (int k = 0; k < copies; k++) {
         pes6_ge_tpt q[4];
         for (int j = 0; j < 4; j++) {
             const float ox = cxv[j] * half, oy = cyv[j] * half;
             for (int d = 0; d < 3; d++)
-                (&q[j].x)[d] = (d == 0 ? cx : d == 1 ? cy : cz) + ox * rx[d] + oy * ry[d];
+                (&q[j].x)[d] = (d == 0 ? cx + off[k][0] : d == 1 ? cy : cz + off[k][1]) + ox * rx[d] + oy * ry[d];
             q[j].u = uv[j * 2];
             q[j].v = uv[j * 2 + 1] * 16.0f;                    /* tira superior de 8 filas */
             q[j].rgba = col;
         }
         wx_buf_tri(&q[0], &q[1], &q[2]);
         wx_buf_tri(&q[0], &q[2], &q[3]);
+        }
     }
     wx_buf_flush();
 }
@@ -1034,17 +1068,25 @@ static int draw(const float view[12], pes6_ge_pt *out, int max) {
     }
 
     mesh m = { out, 0, max };
+    const float wide = pes6_ge_overlay_aspect() / (4.0f / 3.0f);     /* PS2's picture is 4:3 */
     if (kind == RAIN) {                          /* 0x184f10: lines a pixel wide, one colour */
         for (int i = 0; i < W.count; i++) {
             const float *p = W.drop[i];
             float depth = 0.0f;
             for (int j = 0; j < 3; j++) depth += (p[j] - c.pos[j]) * c.fwd[j];
             if (depth < 100.0f) continue;
-            streak(&m, &c, p, W.tail[i], depth * (0.5f / 1430.0f), 0x60DBDBDBu, 0x60DBDBDBu);
+            float centre[3], off[WIDE_COPIES][2];
+            rain_box(&c, NEAR_BOX, centre);
+            const int copies = wide_copies(&c, centre, RAIN_HALF[NEAR_BOX][0], wide, p, off);
+            for (int k = 0; k < copies; k++) {
+                const float a[3] = { p[0] + off[k][0], p[1], p[2] + off[k][1] };
+                const float b[3] = { W.tail[i][0] + off[k][0], W.tail[i][1], W.tail[i][2] + off[k][1] };
+                streak(&m, &c, a, b, depth * (0.5f / 1430.0f), 0x60DBDBDBu, 0x60DBDBDBu);
+            }
         }
     }
     if (kind == RAIN) splash_draw();
-    if (kind == SNOW) snow_draw(view);
+    if (kind == SNOW) snow_draw(view, wide);
     if (match && winter) vaho_draw(view);
     return m.n;
 }
