@@ -170,22 +170,27 @@ static int p3d_same_inputs(const vformat *f, const vshared *sh, float tsx, float
     static const uint8_t R[] = { C_VPXSCALE, C_VPYSCALE, C_VPXCENTER, C_VPYCENTER, C_VPZSCALE, C_VPZCENTER, C_OFFSETX, C_OFFSETY,
         C_MATALPHA, C_TEXSCALEU, C_TEXSCALEV, C_TEXOFFSETU, C_TEXOFFSETV, C_FOGEND, C_FOGSCALE };
     static const uint8_t L[] = { C_MATEMISSIVE, C_AMBIENT, C_MATAMBIENT, C_MATDIFFUSE, C_AMBIENTALPHA, C_MATUPDATE, C_REVNORMAL };
-    p3d_inputs k;
+    /* Compared where they are; copied only when something changed. */
+    uint32_t diff = 0;
     int n = 0;
-    for (size_t i = 0; i < sizeof R; i++) k.r[n++] = S.cmd[R[i]];
+#define P3D_REG(c) do { const uint32_t v = S.cmd[c]; diff |= v ^ last.r[n]; last.r[n++] = v; } while (0)
+    for (size_t i = 0; i < sizeof R; i++) P3D_REG(R[i]);
     if (sh->lit) {
-        for (size_t i = 0; i < sizeof L; i++) k.r[n++] = S.cmd[L[i]];
-        for (int i = 0; i < 4; i++) { k.r[n++] = S.cmd[C_LIGHTENABLE0 + i]; k.r[n++] = S.cmd[C_LIGHTTYPE0 + i]; }
-        for (int i = 0; i < 12; i++) { k.r[n++] = S.cmd[C_LIGHTPOS0 + i]; k.r[n++] = S.cmd[C_LIGHTATT0 + i]; k.r[n++] = S.cmd[C_LIGHTAMB0 + i]; }
+        for (size_t i = 0; i < sizeof L; i++) P3D_REG(L[i]);
+        for (int i = 0; i < 4; i++) { P3D_REG(C_LIGHTENABLE0 + i); P3D_REG(C_LIGHTTYPE0 + i); }
+        for (int i = 0; i < 12; i++) { P3D_REG(C_LIGHTPOS0 + i); P3D_REG(C_LIGHTATT0 + i); P3D_REG(C_LIGHTAMB0 + i); }
     }
-    while (n < 80) k.r[n++] = 0;
-    memcpy(k.proj, S.proj, sizeof k.proj); memcpy(k.view, S.view, sizeof k.view); memcpy(k.world, S.world, sizeof k.world);
-    if (f->wt) memcpy(k.bone, S.bone, sizeof k.bone); else memset(k.bone, 0, sizeof k.bone);
-    k.tsx = tsx; k.tsy = tsy; k.wide = G.wide; k.view_wide = g_view_wide; k.wt = f->wt; k.nweights = f->wt ? f->nweights : 0;
-    k.col = f->col >= 4; k.lit = sh->lit; k.fog = sh->fog; k.tw = (int)sh->tw; k.th = (int)sh->th;
-    if (!memcmp(&k, &last, sizeof k)) return 1;
-    last = k;
-    return 0;
+#undef P3D_REG
+#define P3D_MEM(field, src) do { if (memcmp(last.field, src, sizeof last.field)) { memcpy(last.field, src, sizeof last.field); diff = 1; } } while (0)
+    P3D_MEM(proj, S.proj); P3D_MEM(view, S.view); P3D_MEM(world, S.world);
+    if (f->wt) P3D_MEM(bone, S.bone);
+#undef P3D_MEM
+#define P3D_VAL(field, value) do { if (memcmp(&last.field, &(__typeof__(last.field)){ value }, sizeof last.field)) { last.field = (value); diff = 1; } } while (0)
+    P3D_VAL(tsx, tsx); P3D_VAL(tsy, tsy); P3D_VAL(wide, G.wide); P3D_VAL(view_wide, g_view_wide); P3D_VAL(wt, f->wt);
+    P3D_VAL(nweights, f->wt ? f->nweights : 0); P3D_VAL(col, f->col >= 4); P3D_VAL(lit, sh->lit); P3D_VAL(fog, sh->fog);
+    P3D_VAL(tw, (int)sh->tw); P3D_VAL(th, (int)sh->th);
+#undef P3D_VAL
+    return !diff;
 }
 
 /* Draw a primitive p3d_can accepted. 0: it could not, the GE's path draws it. */
