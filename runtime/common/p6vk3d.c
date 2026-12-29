@@ -193,6 +193,20 @@ static int p3d_same_inputs(const vformat *f, const vshared *sh, float tsx, float
     return !diff;
 }
 
+/* The last queued draw, if this one can be part of it. */
+static p2d_draw *p3d_joinable(const p2d_draw *d, int fbo, uint32_t nv) {
+    gl_cmd *last = g_ncmds ? &g_cmds[g_ncmds - 1] : NULL;
+    if (!last || !last->p2d || last->st.fbo != fbo) return NULL;
+    p2d_draw *q = &P2.draws[last->p2d - 1];
+    if (q->fast != 2 || q->slot != d->slot || q->uoff != d->uoff || q->tex != d->tex || q->smp != d->smp || q->wide != d->wide ||
+        q->sx0 != d->sx0 || q->sy0 != d->sy0 || q->sx1 != d->sx1 || q->sy1 != d->sy1 ||
+        q->ioff + q->count * 2 != (uint32_t)P3.fr[d->slot].iused ||
+        (d->first - q->first) / (uint32_t)sizeof(p3d_vert) + nv > 65535u ||
+        memcmp(&q->fkey, &d->fkey, sizeof d->fkey) || memcmp(&q->fpc, &d->fpc, sizeof d->fpc) || memcmp(q->blendc, d->blendc, sizeof d->blendc))
+        return NULL;
+    return q;
+}
+
 /* Draw a primitive p3d_can accepted. 0: it could not, the GE's path draws it. */
 static int p3d_prim(uint32_t type, uint32_t count, const vformat *f, const draw_ctx *c, const vshared *sh) {
     static const uint32_t ISZ[4] = { 0, 1, 2, 4 };
@@ -267,15 +281,7 @@ static int p3d_prim(uint32_t type, uint32_t count, const vformat *f, const draw_
     static p3d_vert decoded[65536];             /* built here: the mapped memory is written once, in order */
     p3d_read(f, vp, stride, nv, sh, decoded);
     memcpy(out, decoded, (size_t)nv * sizeof *out);
-    uint16_t *ix = (uint16_t *)((char *)P3.fr[G.fidx].imap + P3.fr[G.fidx].iused);
-    uint32_t m = 0;
-    const uint32_t step = type == 3 ? 3 : 1;
-    for (uint32_t i = 0; i + 2 < count; i += step) {
-        const int odd = type == 4 && (i & 1);
-        ix[m++] = (uint16_t)(index[i + (odd ? 1 : 0)] - lo);
-        ix[m++] = (uint16_t)(index[i + (odd ? 0 : 1)] - lo);
-        ix[m++] = (uint16_t)(index[i + 2] - lo);
-    }
+    d.first = (uint32_t)P3.fr[G.fidx].vused;
     if (!p3d_same_inputs(f, sh, tsx, tsy) || !P3.fr[G.fidx].ub_ok) {
         p3d_fill((p3d_block *)((char *)P3.fr[G.fidx].umap + P3.fr[G.fidx].uused), f, sh, (G.wide - 480) / 2, tsx, tsy);
         P3.fr[G.fidx].ub_last = (uint32_t)P3.fr[G.fidx].uused;
@@ -283,14 +289,28 @@ static int p3d_prim(uint32_t type, uint32_t count, const vformat *f, const draw_
         P3.fr[G.fidx].uused += P3D_UB_STRIDE;
     }
 
-    d.count = m;
-    d.first = (uint32_t)P3.fr[G.fidx].vused;
-    d.ioff = (uint32_t)P3.fr[G.fidx].iused;
     d.uoff = P3.fr[G.fidx].ub_last;
+    const int fbo = (int)(tg - G.target) + 1;
+    /* The strips of one model share every setting: they go to the GPU as one draw. Their indices
+     * follow the previous ones and count from its first vertex. */
+    p2d_draw *q = p3d_joinable(&d, fbo, nv);
+    const uint32_t bias = (q ? (d.first - q->first) / (uint32_t)sizeof(p3d_vert) : 0u) - lo;
+    uint16_t *ix = (uint16_t *)((char *)P3.fr[G.fidx].imap + P3.fr[G.fidx].iused);
+    uint32_t m = 0;
+    const uint32_t step = type == 3 ? 3 : 1;
+    for (uint32_t i = 0; i + 2 < count; i += step) {
+        const int odd = type == 4 && (i & 1);
+        ix[m++] = (uint16_t)(index[i + (odd ? 1 : 0)] + bias);
+        ix[m++] = (uint16_t)(index[i + (odd ? 0 : 1)] + bias);
+        ix[m++] = (uint16_t)(index[i + 2] + bias);
+    }
+    d.count = m;
+    d.ioff = (uint32_t)P3.fr[G.fidx].iused;
     P3.fr[G.fidx].vused += (VkDeviceSize)nv * sizeof(p3d_vert);
-    P3.fr[G.fidx].iused += ((VkDeviceSize)m * 2 + 3) & ~(VkDeviceSize)3;
+    P3.fr[G.fidx].iused += (VkDeviceSize)m * 2;
     P3.prims++;
-    p2d_append(&d, (int)(tg - G.target) + 1);
+    if (q) q->count += m;
+    else p2d_append(&d, fbo);
     return 1;
 }
 
