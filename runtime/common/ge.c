@@ -3189,24 +3189,25 @@ GE_STAGE static void draw_prim(uint32_t arg) {
 #ifdef PES6_HAVE_GL
         if (G.on && type != 6 && g_debug_prims <= 0 && !g_tr.uv) sh.screen = 0;
 #endif
+        int chain_m = 0;                         /* the folded matrix is wanted, by the path that reads it */
         if (!sh.screen && !f.through) {
             static int fold = -1;                /* PES6_GE_FOLD=0: the chained matrices (measuring) */
             if (fold < 0) { const char *e = getenv("PES6_GE_FOLD"); fold = !(e && *e == '0'); }
-            if (fold) vshared_matrix(&sh);
+            if (fold) chain_m = 1;
             else sh.screen = 2;                  /* chained, still no projection */
         }
         g_xf_prim = 0;
         g_xf_bone = -1;
+        int own = 0;                             /* P6VK draws this primitive */
 #ifdef PES6_HAVE_GL
         /* Hardware transform (PES6_GPU_XFORM, docs/43-vulkan.md), once per primitive. !screen
          * takes the projection this primitive already folded; the chained mode (PES6_GE_FOLD=0)
          * folds it once here, still not per vertex. Skinned geometry needs the whole block. */
         const int xf = xf_wanted();
 #if defined(PES6_USE_VK)
-        const int own = p3d_can(&f, &c, type, count);     /* P6VK draws it: no block for the old shader */
-#else
-        const int own = 0;
+        own = p3d_can(&f, &c, type, count);     /* P6VK draws it: no block for the old shader */
 #endif
+        if (chain_m && !own) vshared_matrix(&sh);
         if (xf && !own && G.on && !f.through && type != 6 && !c.clear) {
             const int skin = f.wt && xf >= 2;
             if (!f.wt) {
@@ -3220,6 +3221,9 @@ GE_STAGE static void draw_prim(uint32_t arg) {
                 if (bi >= 0) { g_xf_prim = skin ? 2 : 1; g_xf_bone = bi; }
             }
         }
+#endif
+#ifndef PES6_HAVE_GL
+        if (chain_m) vshared_matrix(&sh);
 #endif
         /* A mesh from the mods in place of the game's model (a PS2 body, a head): the first primitive
          * whose texture the hook recognizes is replaced by it and the instance's rest is hidden. */
@@ -3306,6 +3310,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         else if (drawable && !sub && G.on && !f.through && !c.clear) P3.fallback++;
 #endif
         if (drawable && !sub) {
+        if (chain_m && own) vshared_matrix(&sh);  /* P6VK could not take it after all */
         uint32_t n = 0;
         for (uint32_t i = 0; i < count && i < MAX_VERTS; i++, n++) {
             uint32_t index = i;
