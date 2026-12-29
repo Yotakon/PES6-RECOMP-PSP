@@ -1203,14 +1203,12 @@ static uint32_t gu_write_ptr(void) {
 /* El trozo que escribio la orden `at`, solo si el vertice que se dibuja es suyo. */
 static int rec_at(uint32_t at, uint32_t vaddr, chunk_rec *out) {
     at &= 0x0FFFFFFFu; vaddr &= 0x0FFFFFFFu;
-    int ok = 0;
-    pthread_mutex_lock(&g_mu);
+    int ok = 0;                 /* el llamador tiene g_mu */
     const uint32_t slot = (at >> 2) & (RECMAP - 1);
     const chunk_rec *c = NULL;
     if (g_open_lo && at >= g_open_lo && at < g_open_lo + CHUNK_DL) c = &g_rec[g_open_rec];
     else if (g_recmap[slot].addr == at) c = &g_rec[g_recmap[slot].rec];
     if (c && vaddr >= c->r.start && vaddr < c->r.end) { *out = *c; ok = 1; }
-    pthread_mutex_unlock(&g_mu);
     return ok;
 }
 
@@ -1353,6 +1351,16 @@ static int lookup_model(uint32_t block, int *model, uint32_t *ver) {
     return *model >= 0;
 }
 
+/* La entrada de visibilidad de un estado (hay una como mucho por estado). El llamador tiene g_mu. */
+static const vis_entry *vis_of(uint32_t state) {
+    static unsigned last;
+    const unsigned n = g_nvis < STATES ? g_nvis : STATES;
+    if (last < n && g_vis[last].state == state) return &g_vis[last];
+    for (unsigned k = 0; k < n; k++)
+        if (g_vis[k].state == state) { last = k; return &g_vis[k]; }
+    return NULL;
+}
+
 static int lookup_bits(uint32_t h, uint32_t block, uint64_t *bits, uint32_t *state_out,
                        uint8_t *gk_out, uint8_t *gloves_out,
                        uint32_t *wver, uint32_t *vver) {
@@ -1362,10 +1370,8 @@ static int lookup_bits(uint32_t h, uint32_t block, uint64_t *bits, uint32_t *sta
     for (unsigned n = 0; n < RIGS * 2 && n < g_nwho && !b; n++) {
         const unsigned w = (g_nwho - 1 - n) % (RIGS * 2);
         if (g_who[w].hash != h) continue;
-        for (unsigned k = 0; k < g_nvis && k < STATES; k++)
-            if (g_vis[k].state == g_who[w].state) {
-                b = g_vis[k].bits; gk = g_vis[k].gk; gloves = g_vis[k].gloves;
-            }
+        const vis_entry *e = vis_of(g_who[w].state);
+        if (e) { b = e->bits; gk = e->gk; gloves = e->gloves; }
     }
     *state_out = 0;
     for (unsigned n = 0; n < RIGS * 2 && n < g_nwho; n++) {
@@ -1483,9 +1489,12 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
     }
     range r;
     uint64_t bits = 0;
+    int node_db = -1;           /* jugador dueno del nodo que se dibuja */
     static chunk_rec rec;
     int direct = 0;
+    pthread_mutex_lock(&g_mu);
     for (int d = 0; d < ncmd && !direct; d++) direct = rec_at(cmd[d], vaddr, &rec);
+    pthread_mutex_unlock(&g_mu);
     const uint32_t rv = atomic_load_explicit(&g_ver_range, memory_order_acquire);
     if (direct) {
         direct_prims++;
@@ -1566,23 +1575,27 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
         if (!find_rig(rig, rig_view, &rig_h, &rig_ver, &rig_low, nweights)) { misses++; return 0; }
         rig_ok = 1;
     }
-    if (!(cbits_ok && cbits_rh == rig_h && cbits_block == r.block && cbits_wv == wv && cbits_vv == vv)) {
-        lookup_bits(rig_h, r.block, &cbits, &cbits_state, &cbits_gk, &cbits_gloves, &cbits_wv, &cbits_vv);
-        cbits_block = r.block;
-        cbits_rh = rig_h;
-        cbits_ok = 1;
+    uint8_t gk = 0, gloves = 0;
+    int have = 0;
+    if (direct) {
+        pthread_mutex_lock(&g_mu);
+        const vis_entry *e = vis_of(rec.state);
+        if (e) { bits = e->bits; gk = e->gk; gloves = e->gloves; have = 1; }
+        pthread_mutex_unlock(&g_mu);
     }
-    bits = cbits;
-    uint8_t gk = cbits_gk, gloves = cbits_gloves;
+    if (!have) {
+        if (!(cbits_ok && cbits_rh == rig_h && cbits_block == r.block && cbits_wv == wv && cbits_vv == vv)) {
+            lookup_bits(rig_h, r.block, &cbits, &cbits_state, &cbits_gk, &cbits_gloves, &cbits_wv, &cbits_vv);
+            cbits_block = r.block;
+            cbits_rh = rig_h;
+            cbits_ok = 1;
+        }
+        bits = cbits;
+        gk = cbits_gk; gloves = cbits_gloves;
+    }
     if (direct) {
         cbits_ok = 0;
         cbits_state = rec.state;
-        pthread_mutex_lock(&g_mu);
-        for (unsigned k = 0; k < g_nvis && k < STATES; k++)
-            if (g_vis[k].state == rec.state) {
-                bits = g_vis[k].bits; gk = g_vis[k].gk; gloves = g_vis[k].gloves;
-            }
-        pthread_mutex_unlock(&g_mu);
     }
     if (cbits_state) bits = live_shirt(bits, r.block, cbits_state);
     if (r.node == 0x7b) {
@@ -1593,7 +1606,7 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
     }
     {
         int pv = direct ? rec.player : g_draw_player;
-        const int db = db_id_for_render_node(g_ge_render_node);
+        const int db = node_db = db_id_for_render_node(g_ge_render_node);
         if (db > 0) pv = db;
         if (pv > 0 && pv < 8192 && bits) g_player_bits[pv] = bits;
     }
@@ -1620,7 +1633,7 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
     }
     /* inner: la piel que tapa se cambia por sus piezas, pintadas con el color de la manga */
     const int player = direct ? rec.player : g_draw_player;
-    int db = db_id_for_render_node(g_ge_render_node);
+    int db = node_db;
     if (db <= 0) db = player;
     g_hook_node = (int)r.node; g_hook_player = db;
     const int inner = player > 0 && pes6_inner_get(player);
