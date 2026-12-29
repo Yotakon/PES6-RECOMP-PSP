@@ -2555,6 +2555,7 @@ GE_STAGE static void gl_draw_fixed(const draw_ctx *c, const gl_fixed *e) {
     g_cmds[g_ncmds].count = e->count;
     g_cmds[g_ncmds].fixed = 1;
     g_cmds[g_ncmds].vbase = e->vfirst;
+    g_cmds[g_ncmds].p2d = 0;                 /* the slot is reused: it may hold an earlier P6VK draw */
     g_cmds[g_ncmds].p6m = (uint8_t)(g_p6m_scene_active != 0);
     g_ncmds++;
     G.prims++;
