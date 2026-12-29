@@ -395,23 +395,31 @@ static void tr_dump(uint64_t name, const uint32_t *px, int w, int h) {
     pes6_png_save(png, px, w, h);        /* la misma textura ya decodificada, en PNG (docs/49) */
 }
 
+/* The loaded palette's content, hashed once per generation: the texture identity here and P6VK's. */
+static uint64_t clut_content_hash(void) {
+    static uint32_t gen = 0xFFFFFFFFu;
+    static uint64_t h;
+    if (gen != g_clut_gen) {
+        uint64_t a = 1469598103934665603ull, w;
+        for (size_t i = 0; i < sizeof S.clut; i += 8) { memcpy(&w, S.clut + i, 8); a = (a ^ w) * 1099511628211ull; }
+        gen = g_clut_gen;
+        h = a;
+    }
+    return h;
+}
+
 /* What identifies a bound texture's content, for the replacement lookup and the GPU path's texture
  * cache alike: 48 evenly spaced 8-byte samples of its texels, and its palette. Worked out once
  * per draw (both used to do it, and to hash the 1 KB palette byte by byte on each of its ~8 000
  * changes a second: 10 % of the game thread, docs/32). The palette's hash follows its generation. */
 static void tex_hash(texture *t) {
     static const int BITS[8] = { 16, 16, 16, 32, 4, 8, 16, 32 };
-    static uint32_t clut_gen = 0xFFFFFFFFu, clut_hash;
     if (t->hashed) return;
     t->hashed = 1;
     t->clut_hash = 0;
     if (t->fmt >= 4 && t->fmt <= 7) {
-        if (clut_gen != g_clut_gen) {
-            uint64_t a = 1469598103934665603ull, w;
-            for (size_t i = 0; i < sizeof S.clut; i += 8) { memcpy(&w, S.clut + i, 8); a = (a ^ w) * 1099511628211ull; }
-            clut_gen = g_clut_gen;
-            clut_hash = (uint32_t)(a ^ (a >> 32));
-        }
+        const uint64_t a = clut_content_hash();
+        const uint32_t clut_hash = (uint32_t)(a ^ (a >> 32));
         t->clut_hash = clut_hash * 31u + (uint32_t)(t->clut_fmt | t->clut_shift << 4 | t->clut_mask << 12 | t->clut_start << 20);
     }
     const size_t bytes = (size_t)t->bufw * (size_t)t->h * (size_t)BITS[t->fmt & 7] / 8;

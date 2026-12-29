@@ -264,7 +264,7 @@ static void p2d_drain(void) {
  * rewritten, so a queued draw keeps what it was issued with. */
 static int p2d_texture(const texture *t, const draw_ctx *mc, int chain) {
     static const int BITS[8] = { 16, 16, 16, 32, 4, 8, 16, 32 };
-    static struct { p2d_texkey reg; uint32_t epoch, clut_gen, addr; int entry; } memo[64];
+    static struct { p2d_texkey reg; uint32_t epoch, addr; int entry; } memo[256];
     if (t->w > 1024 || t->h > 1024 || t->fmt > 7) return 0;
     p2d_texkey k;
     memset(&k, 0, sizeof k);
@@ -272,11 +272,12 @@ static int p2d_texture(const texture *t, const draw_ctx *mc, int chain) {
     k.repl = t->repl; k.hd = t->hd;
     if (t->fmt >= 4) { k.clut_fmt = t->clut_fmt; k.clut_shift = t->clut_shift; k.clut_mask = t->clut_mask; k.clut_start = t->clut_start; }
     /* Hashed once per epoch (ge.c: a new list or a block transfer is when texels may have changed). */
-    const uint32_t m = ((t->addr >> 4) ^ (t->addr >> 12)) & 63;
+    if (t->fmt >= 4 && !t->repl) k.clut_hash = clut_content_hash();
+    const uint32_t m = ((t->addr >> 4) ^ (t->addr >> 12) ^ (uint32_t)(k.clut_hash >> 32)) & 255;
     k.nmip = mc->nmip;
     k.chain = chain;
     if (!t->repl && memo[m].entry && memo[m].addr == t->addr && memo[m].epoch == g_tex_epoch &&
-        memo[m].clut_gen == g_clut_gen && memo[m].reg.nmip == mc->nmip && memo[m].reg.chain == chain && !memcmp(&memo[m].reg, &k, sizeof k) && P2.tex[memo[m].entry - 1].valid) {
+        memo[m].reg.nmip == mc->nmip && memo[m].reg.chain == chain && !memcmp(&memo[m].reg, &k, sizeof k) && P2.tex[memo[m].entry - 1].valid) {
         P2.tex[memo[m].entry - 1].used = G.tick;
         return memo[m].entry;
     }
@@ -294,7 +295,6 @@ static int p2d_texture(const texture *t, const draw_ctx *mc, int chain) {
         /* Texels and palette hashed apart: the game changes palette thousands of times a second and
          * the texels stay. Texels once per epoch (VRAM always), palette once per generation. */
         static struct { uint32_t addr, epoch; const void *data; size_t bytes; int nmip; uint64_t data_hash, mip_hash; } th[1024];
-        static uint32_t ch_gen; static uint64_t ch; static int ch_ok;
         const uint32_t q = ((t->addr >> 4) ^ (t->addr >> 14)) & 1023;
         const uint32_t va = t->addr & 0x0FFFFFFFu;
         const int vram = va >= 0x04000000u && va < 0x04800000u;
@@ -311,10 +311,6 @@ static int p2d_texture(const texture *t, const draw_ctx *mc, int chain) {
             th[q].data = t->data; th[q].addr = t->addr; th[q].epoch = g_tex_epoch; th[q].bytes = bytes;
             th[q].nmip = nmip; th[q].data_hash = k.data_hash; th[q].mip_hash = k.mip_hash;
         }
-        if (t->fmt >= 4) {
-            if (!ch_ok || ch_gen != g_clut_gen) { ch = p2d_hash(S.clut, sizeof S.clut, 1469598103934665603ull); ch_gen = g_clut_gen; ch_ok = 1; }
-            k.clut_hash = ch;
-        }
     }
     const uint32_t h = (uint32_t)((k.data_hash ^ k.clut_hash * 31 ^ k.repl_hash * 131 ^ k.mip_hash * 17) >> 7) + (uint32_t)(k.w * 7 + k.h * 13 + k.fmt);
     int free_i = -1, old_i = -1;
@@ -323,7 +319,7 @@ static int p2d_texture(const texture *t, const draw_ctx *mc, int chain) {
         p2d_tex *e = &P2.tex[i];
         if (e->valid && !memcmp(&e->key, &k, sizeof k)) {
             e->used = G.tick;
-            memo[m].reg = reg; memo[m].epoch = g_tex_epoch; memo[m].clut_gen = g_clut_gen; memo[m].addr = t->addr; memo[m].entry = i + 1;
+            memo[m].reg = reg; memo[m].epoch = g_tex_epoch; memo[m].addr = t->addr; memo[m].entry = i + 1;
             return i + 1;
         }
         if (!e->valid) { if (free_i < 0) free_i = i; }
@@ -397,7 +393,7 @@ static int p2d_texture(const texture *t, const draw_ctx *mc, int chain) {
     P2.fr[G.fidx].uused += (bytes + 15) & ~(VkDeviceSize)15;
     e->valid = 1; e->key = k; e->used = G.tick;
     P2.uploads++;
-    memo[m].reg = reg; memo[m].epoch = g_tex_epoch; memo[m].clut_gen = g_clut_gen; memo[m].addr = t->addr; memo[m].entry = slot + 1;
+    memo[m].reg = reg; memo[m].epoch = g_tex_epoch; memo[m].addr = t->addr; memo[m].entry = slot + 1;
     return slot + 1;
 }
 
