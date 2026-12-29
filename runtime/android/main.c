@@ -84,6 +84,7 @@ void pes6_vk_set_cache(const char *path);
 #include "balls.h"
 #include "playerlist.h"
 #include "crash.h"
+#include "prof.h"
 #include "stadiums.h"
 #include "weather.h"
 #include "ball3d.h"
@@ -2486,6 +2487,7 @@ static void on_vblank(void) {
             } else late = 0;
             net_status(fps);
         }
+        pes6_prof_tick(in_match());
         if (last.tv_sec)
             fprintf(stderr, "[fps] %.1f  (scene %u frame %u) worst %d ms, %d over 50 ms; GE thread %.0f%%, game waits for it %.1f ms/frame; rss %.0f MB\n",
                     (double)(flips - last_flips) / dt, psp_read32(PES6_SCENE_STACK), psp_read32(PES6_SCENE_FRAME), g_worst_ms, g_hitches,
@@ -3819,6 +3821,7 @@ void android_main(struct android_app *app) {
     if (freopen(path, "w", stderr)) setvbuf(stderr, logbuf, _IOFBF, sizeof logbuf);
     pes6_crash_init();                           /* una señal fatal deja la pila en pes6.log */
     pes6_watchdog_init(&g_frames);               /* y un bloqueo de 3 s, la pila de cada hilo */
+    pes6_prof_init();
     LOGI("data directory: %s", dir);
     load_env(dir);
     layout_load(dir);
