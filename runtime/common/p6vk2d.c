@@ -291,12 +291,29 @@ static int p2d_texture(const texture *t, const draw_ctx *mc, int chain) {
         size_t rowbytes = (size_t)bw * (size_t)BITS[t->fmt] / 8, bytes;
         if (t->swizzled) bytes = rowbytes * (size_t)((t->h + 7) & ~7);
         else bytes = rowbytes * (size_t)(t->h - 1) + ((size_t)t->w * (size_t)BITS[t->fmt] + 7) / 8;
-        k.data_hash = p2d_hash(t->data, bytes, 1469598103934665603ull);
-        if (t->fmt >= 4) k.clut_hash = p2d_hash(S.clut, sizeof S.clut, 1469598103934665603ull);
-        for (int i = 0; i < nmip; i++) {
-            const int mw = (mc->mip[i].bufw & 0x7FF & ~(128 / BITS[t->fmt] - 1)) ? (mc->mip[i].bufw & 0x7FF & ~(128 / BITS[t->fmt] - 1)) : 128 / BITS[t->fmt];
-            const size_t lb = (size_t)mw * (size_t)mc->mip[i].h * (size_t)BITS[t->fmt] / 8;
-            k.mip_hash = p2d_hash(mc->mip[i].data, lb, k.mip_hash * 31 + (uint64_t)(mc->mip[i].w * 4096 + mc->mip[i].h));
+        /* Texels and palette hashed apart: the game changes palette thousands of times a second and
+         * the texels stay. Texels once per epoch (VRAM always), palette once per generation. */
+        static struct { uint32_t addr, epoch; const void *data; size_t bytes; int nmip; uint64_t data_hash, mip_hash; } th[1024];
+        static uint32_t ch_gen; static uint64_t ch; static int ch_ok;
+        const uint32_t q = ((t->addr >> 4) ^ (t->addr >> 14)) & 1023;
+        const uint32_t va = t->addr & 0x0FFFFFFFu;
+        const int vram = va >= 0x04000000u && va < 0x04800000u;
+        if (!vram && th[q].data == t->data && th[q].addr == t->addr && th[q].epoch == g_tex_epoch &&
+            th[q].bytes == bytes && th[q].nmip == nmip) {
+            k.data_hash = th[q].data_hash; k.mip_hash = th[q].mip_hash;
+        } else {
+            k.data_hash = p2d_hash(t->data, bytes, 1469598103934665603ull);
+            for (int i = 0; i < nmip; i++) {
+                const int mw = (mc->mip[i].bufw & 0x7FF & ~(128 / BITS[t->fmt] - 1)) ? (mc->mip[i].bufw & 0x7FF & ~(128 / BITS[t->fmt] - 1)) : 128 / BITS[t->fmt];
+                const size_t lb = (size_t)mw * (size_t)mc->mip[i].h * (size_t)BITS[t->fmt] / 8;
+                k.mip_hash = p2d_hash(mc->mip[i].data, lb, k.mip_hash * 31 + (uint64_t)(mc->mip[i].w * 4096 + mc->mip[i].h));
+            }
+            th[q].data = t->data; th[q].addr = t->addr; th[q].epoch = g_tex_epoch; th[q].bytes = bytes;
+            th[q].nmip = nmip; th[q].data_hash = k.data_hash; th[q].mip_hash = k.mip_hash;
+        }
+        if (t->fmt >= 4) {
+            if (!ch_ok || ch_gen != g_clut_gen) { ch = p2d_hash(S.clut, sizeof S.clut, 1469598103934665603ull); ch_gen = g_clut_gen; ch_ok = 1; }
+            k.clut_hash = ch;
         }
     }
     const uint32_t h = (uint32_t)((k.data_hash ^ k.clut_hash * 31 ^ k.repl_hash * 131 ^ k.mip_hash * 17) >> 7) + (uint32_t)(k.w * 7 + k.h * 13 + k.fmt);
