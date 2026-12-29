@@ -3025,6 +3025,7 @@ int pes6_ge_gl_present(uint32_t display_addr, int win_w, int win_h) {
 #ifdef PES6_VK_HEADLESS
     /* Sin superficie: se termina el cuadro como haría la presentación (espera y siguiente ranura). */
     vkQueueWaitIdle(G.queue);
+    G.fr[G.fidx].ready = 0;     /* como al presentar: la ranura se reinicia al volver */
     G.fidx = (G.fidx + 1) % VK_NFRAMES;
     if (finish && new_frame) gl_finish_report((t1 - t0) / 1e6, (gl_now() - t1) / 1e6);
     return 1;
