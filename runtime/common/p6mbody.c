@@ -502,12 +502,15 @@ static cloth_slot *g_job[CLOTHS];
 static unsigned g_job_head, g_job_tail;
 static int g_workers = -1;        /* -1 sin arrancar; 0 = en el mismo hilo */
 static atomic_uint g_cloth_us;    /* tiempo de simulacion, para el registro */
+uint32_t pes6_med_cloth_us, pes6_med_cloth_steps;      /* the same, for the measuring log (ge.c) */
 
 static void cloth_run(cloth_slot *c) {
     struct timespec t0, t1;
     clock_gettime(CLOCK_MONOTONIC, &t0);
     p6mcloth_step(c->b, c->s, c->pose, c->posted);
     clock_gettime(CLOCK_MONOTONIC, &t1);
+    __atomic_fetch_add(&pes6_med_cloth_us, (uint32_t)((t1.tv_sec - t0.tv_sec) * 1000000 + (t1.tv_nsec - t0.tv_nsec) / 1000), __ATOMIC_RELAXED);
+    __atomic_fetch_add(&pes6_med_cloth_steps, 1, __ATOMIC_RELAXED);
     atomic_fetch_add_explicit(&g_cloth_us, (unsigned)((t1.tv_sec - t0.tv_sec) * 1000000 +
                               (t1.tv_nsec - t0.tv_nsec) / 1000), memory_order_relaxed);
 }

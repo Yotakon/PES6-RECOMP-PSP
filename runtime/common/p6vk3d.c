@@ -90,7 +90,7 @@ static p2df_state_t p3d_fs;           /* the state p3d_can built, for p3d_prim *
 
 /* Whether P6VK draws this primitive. */
 static int p3d_can(const vformat *f, const draw_ctx *c, uint32_t type, uint32_t count) {
-    if (!P3.on || !G.on || f->through || c->clear || (type != 3 && type != 4) || !f->pos || f->morph != 1 ||
+    if (!P3.on || !G.on || g_med_old || f->through || c->clear || (type != 3 && type != 4) || !f->pos || f->morph != 1 ||
         !c->gouraud || !c->textured || count < 3 || count > 65535)
         return 0;
     const p2d_key z = { 0, 0, 0, 0 };
@@ -216,6 +216,7 @@ static int p3d_prim(uint32_t type, uint32_t count, const vformat *f, const draw_
     vk_frame_ready();
     /* The vertices the primitive names, each once. */
     static uint32_t index[65536];
+    const uint64_t mi = med_now();
     uint32_t lo = 0xFFFFFFFFu, hi = 0;
 #define P3D_INDICES(expr) for (uint32_t i = 0; i < count; i++) { const uint32_t n = (expr); index[i] = n; if (n < lo) lo = n; if (n > hi) hi = n; }
     if (f->idx == 1) { P3D_INDICES(ip[i]) }
@@ -223,6 +224,7 @@ static int p3d_prim(uint32_t type, uint32_t count, const vformat *f, const draw_
     else if (f->idx == 3) { for (uint32_t i = 0; i < count; i++) { uint32_t n; memcpy(&n, ip + i * 4, 4); index[i] = n; if (n < lo) lo = n; if (n > hi) hi = n; } }
     else { P3D_INDICES(i) }
 #undef P3D_INDICES
+    g_med[MED_INDEX] += med_now() - mi;
     const uint32_t nv = hi - lo + 1;
     if (nv > 65535) return 0;
     const uint8_t *vp = (const uint8_t *)psp_mem_ptr(S.vaddr + lo * stride, nv * stride);
@@ -250,7 +252,9 @@ static int p3d_prim(uint32_t type, uint32_t count, const vformat *f, const draw_
     float tsx = 1, tsy = 1;
     int textured = 0;
     if (c->textured) {
+        const uint64_t mt = med_now();
         d.tex = p2d_texture(&c->tex, c, 1);
+        g_med[MED_TEX] += med_now() - mt;
         textured = d.tex != 0;
         if (textured && c->tex.hd) { tsx = (float)c->tex.hd_w / (float)c->tex.w; tsy = (float)c->tex.hd_h / (float)c->tex.h; }
     }
@@ -278,10 +282,13 @@ static int p3d_prim(uint32_t type, uint32_t count, const vformat *f, const draw_
             d.fpc.dither[y] = (uint16_t)S.cmd[C_DITHER0 + y] | 0x10000u | (over ? 0x20000u : 0) | ((uint32_t)G.scale << 24);
     d.slot = G.fidx;
     p3d_vert *out = (p3d_vert *)((char *)P3.fr[G.fidx].vmap + P3.fr[G.fidx].vused);
+    const uint64_t mr = med_now();
     static p3d_vert decoded[65536];             /* built here: the mapped memory is written once, in order */
     p3d_read(f, vp, stride, nv, sh, decoded);
     memcpy(out, decoded, (size_t)nv * sizeof *out);
+    g_med[MED_VERTS] += med_now() - mr;
     d.first = (uint32_t)P3.fr[G.fidx].vused;
+    const uint64_t mb = med_now();
     if (!p3d_same_inputs(f, sh, tsx, tsy) || !P3.fr[G.fidx].ub_ok) {
         p3d_fill((p3d_block *)((char *)P3.fr[G.fidx].umap + P3.fr[G.fidx].uused), f, sh, (G.wide - 480) / 2, tsx, tsy);
         P3.fr[G.fidx].ub_last = (uint32_t)P3.fr[G.fidx].uused;
@@ -289,6 +296,7 @@ static int p3d_prim(uint32_t type, uint32_t count, const vformat *f, const draw_
         P3.fr[G.fidx].uused += P3D_UB_STRIDE;
     }
 
+    g_med[MED_BLOCK] += med_now() - mb;
     d.uoff = P3.fr[G.fidx].ub_last;
     const int fbo = (int)(tg - G.target) + 1;
     /* The strips of one model share every setting: they go to the GPU as one draw. Their indices

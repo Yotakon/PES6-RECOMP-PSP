@@ -86,7 +86,7 @@ static struct {
     uint32_t warned;
 } P2;
 
-static int p2d_on(void) { return P2.on && G.on; }
+static int p2d_on(void) { return P2.on && G.on && !g_med_old; }
 
 static void p2d_warn(uint32_t bit, const char *what, uint32_t value) {
     if (P2.warned & bit) return;
@@ -176,6 +176,7 @@ static void p2d_frame_begin(int slot) {
     if (!P2.on) return;
     P2.fr[slot].vused = P2.fr[slot].uused = 0;
     p3d_reset(slot);
+    med_frame(P2.on);
 }
 
 /* ---- textures --------------------------------------------------------------------------------- */
