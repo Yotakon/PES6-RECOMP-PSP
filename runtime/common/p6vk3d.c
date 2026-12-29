@@ -132,6 +132,11 @@ static int ensure_engine(void) {
  * arranca. */
 static int g_stream, g_no_engine, g_was_stream = -1;
 
+int pes6_p6vk3d_base_game(void) {
+    const char *m = getenv("PES6_P6VK_MODS");
+    return g_enabled && !(m && *m && *m != '0');
+}
+
 int pes6_p6vk3d_match(void) { return scene_3d(); }
 
 int pes6_p6vk3d_stream(void) {

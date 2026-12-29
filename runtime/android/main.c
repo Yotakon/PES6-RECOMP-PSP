@@ -3596,12 +3596,16 @@ void android_main(struct android_app *app) {
     pes6_rules_init(dir);                       /* <files>/rules.txt (docs/25 §3) */
     pes6_gameplay_apply(pes6_settings_current.game_controls);
     pes6_kserv_init(mods);
-    pes6_assets_init(dir);                       /* indice assets/stadiums/*.p6m (docs/P6M_FORMAT.md) */
-    pes6_p6mesh_init();                          /* escena nativa P6M en el GE (docs/58, docs/69) */
-    pes6_boots_init(dir);                        /* assets/boots.p6pak (docs/90) */
-    pes6_faces_init();                          /* players' own faces (docs/28 §5) */
+    const int base_game = pes6_p6vk3d_base_game();   /* P6VK: primero el juego original (docs/92) */
+    if (base_game) fprintf(stderr, "[p6vk] juego base: sin contenido anadido (PES6_P6VK_MODS=1 lo carga)\n");
+    if (!base_game) {
+        pes6_assets_init(dir);                   /* indice assets/stadiums/*.p6m (docs/P6M_FORMAT.md) */
+        pes6_p6mesh_init();                      /* escena nativa P6M en el GE (docs/58, docs/69) */
+        pes6_boots_init(dir);                    /* assets/boots.p6pak (docs/90) */
+        pes6_faces_init();                       /* players' own faces (docs/28 §5) */
+    }
     pes6_ml_dev_init();                         /* Master League development (docs/50) */
-    pes6_p6mbody_init(dir);                      /* cuerpos P6M nativos en assets/bodies (docs/81) */
+    if (!base_game) pes6_p6mbody_init(dir);      /* cuerpos P6M nativos en assets/bodies (docs/81) */
     psp_sysmem_set_range((module_end + 0xFFu) & ~0xFFu, 0);
     psp_cpu_reset();
     psp_recomp_register();
@@ -3639,10 +3643,12 @@ void android_main(struct android_app *app) {
     pes6_afs_entries_load(mods);                 /* <mods>/afs/0_text/<entry>.bin, like Kitserver's AFS2FS */
     pes6_inner_init(dir);
     pes6_playerlist_init(dir);                   /* config/playerlist.txt (docs/45) */
-    pes6_balls_init(dir);                        /* solo assets/balls/*.p6m nativos (docs/45) */
-    pes6_kits_init(dir, mods, version && version->id ? version->id : "");   /* solo assets/kits.p6pak (docs/82/84) */
-    pes6_stadiums_init(mods);                    /* <mods>/stadiums/: selected on the strip screen (docs/45) */
-    pes6_mesh_scan_native(dir);                 /* assets/heads/<id>.p6m (nativo, docs/69) */
+    if (!base_game) {
+        pes6_balls_init(dir);                    /* solo assets/balls/*.p6m nativos (docs/45) */
+        pes6_kits_init(dir, mods, version && version->id ? version->id : "");   /* solo assets/kits.p6pak (docs/82/84) */
+        pes6_stadiums_init(mods);                /* <mods>/stadiums/: selected on the strip screen (docs/45) */
+        pes6_mesh_scan_native(dir);              /* assets/heads/<id>.p6m (nativo, docs/69) */
+    }
     {
         const pes6_settings *cs = &pes6_settings_current;      /* resolution (settings.h) */
         scale = pes6_settings_scale(cs, g_h);

@@ -524,3 +524,8 @@ Cubre las primitivas del juego y las mallas (cuerpos, piezas y estadio P6M). Sig
 Comprobado en PC (llvmpipe, 960x544) contra el camino de CPU: 8@200, 8@561 y 8@900, con y sin
 estadio de PS2, 0 VUIDs; diferencias solo de pixeles sueltos. El rendimiento en el telefono no esta
 medido. Pendiente: vertices de las mallas guardados en la GPU (hoy se copian cada cuadro).
+
+## Primero el juego base
+
+Con `PES6_P6VK=1` la app no carga lo anadido (estadios, cuerpos, caras, botas, balones y kits):
+P6VK tiene que dibujar bien el juego original antes. `PES6_P6VK_MODS=1` vuelve a cargarlo.
