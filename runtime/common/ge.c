@@ -3314,7 +3314,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         /* La primitiva ya la sustituyo una malla (cara/pelo/cuerpo PS2): no transformar sus
          * vertices en CPU para descartarlos despues. */
 #if defined(PES6_HAVE_GL) && defined(PES6_USE_VK)
-        if (drawable && !sub && p3d_can(&f, &c, type, count) && p3d_prim(type, count, &f, &c, &sh)) drawable = 0;
+        if (drawable && !sub && own && p3d_prim(type, count, &f, &c, &sh)) drawable = 0;
         else if (drawable && !sub && G.on && !f.through && !c.clear) P3.fallback++;
 #endif
         if (drawable && !sub) {

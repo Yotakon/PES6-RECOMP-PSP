@@ -86,43 +86,43 @@ static int p3d_init(void) {
     return 0;
 }
 
+static p2df_state_t p3d_fs;           /* the state p3d_can built, for p3d_prim */
+
 /* Whether P6VK draws this primitive. */
 static int p3d_can(const vformat *f, const draw_ctx *c, uint32_t type, uint32_t count) {
     if (!P3.on || !G.on || f->through || c->clear || (type != 3 && type != 4) || !f->pos || f->morph != 1 ||
         !c->gouraud || !c->textured || count < 3 || count > 65535)
         return 0;
-    p2df_state_t fs;
     const p2d_key z = { 0, 0, 0, 0 };
-    return p2df_state(&fs, 0, 0, c->fb_fmt, &z);
+    return p2df_state(&p3d_fs, 0, 0, c->fb_fmt, &z);
 }
 
-static void p3d_read(const vformat *f, const uint8_t *p, const vshared *sh, p3d_vert *o) {
-    memset(o, 0, sizeof *o);
-    if (f->pos == 1) { o->x = (int8_t)p[f->pos_off] / 128.0f; o->y = (int8_t)p[f->pos_off + 1] / 128.0f; o->z = (int8_t)p[f->pos_off + 2] / 128.0f; }
-    else if (f->pos == 2) { o->x = rds16(p + f->pos_off) / 32768.0f; o->y = rds16(p + f->pos_off + 2) / 32768.0f; o->z = rds16(p + f->pos_off + 4) / 32768.0f; }
-    else { o->x = rdf(p + f->pos_off); o->y = rdf(p + f->pos_off + 4); o->z = rdf(p + f->pos_off + 8); }
-    if (f->tc == 1) { o->u = p[f->tc_off] / 128.0f; o->v = p[f->tc_off + 1] / 128.0f; }
-    else if (f->tc == 2) { o->u = rdu16(p + f->tc_off) / 32768.0f; o->v = rdu16(p + f->tc_off + 2) / 32768.0f; }
-    else if (f->tc == 3) { o->u = rdf(p + f->tc_off); o->v = rdf(p + f->tc_off + 4); }
+/* The primitive's vertices, one pass per attribute: the format is looked at once, not per vertex. */
+static void p3d_read(const vformat *f, const uint8_t *vp, uint32_t stride, uint32_t nv, const vshared *sh, p3d_vert *o) {
+#define P3D_EACH(off, ...) do { const uint8_t *p = vp + (off); for (uint32_t i = 0; i < nv; i++, p += stride) { p3d_vert *v = &o[i]; __VA_ARGS__; } } while (0)
+    memset(o, 0, (size_t)nv * sizeof *o);
+    if (f->pos == 1) P3D_EACH(f->pos_off, v->x = (int8_t)p[0] / 128.0f; v->y = (int8_t)p[1] / 128.0f; v->z = (int8_t)p[2] / 128.0f);
+    else if (f->pos == 2) P3D_EACH(f->pos_off, v->x = rds16(p) / 32768.0f; v->y = rds16(p + 2) / 32768.0f; v->z = rds16(p + 4) / 32768.0f);
+    else P3D_EACH(f->pos_off, v->x = rdf(p); v->y = rdf(p + 4); v->z = rdf(p + 8));
+    if (f->tc == 1) P3D_EACH(f->tc_off, v->u = p[0] / 128.0f; v->v = p[1] / 128.0f);
+    else if (f->tc == 2) P3D_EACH(f->tc_off, v->u = rdu16(p) / 32768.0f; v->v = rdu16(p + 2) / 32768.0f);
+    else if (f->tc == 3) P3D_EACH(f->tc_off, v->u = rdf(p); v->v = rdf(p + 4));
     switch (f->col) {
-    case 4: o->col = from565((uint32_t)rdu16(p + f->col_off)); break;
-    case 5: o->col = from5551((uint32_t)rdu16(p + f->col_off)); break;
-    case 6: o->col = from4444((uint32_t)rdu16(p + f->col_off)); break;
-    case 7: memcpy(&o->col, p + f->col_off, 4); break;
-    default: o->col = sh->ambient; break;
+    case 4: P3D_EACH(f->col_off, v->col = from565((uint32_t)rdu16(p))); break;
+    case 5: P3D_EACH(f->col_off, v->col = from5551((uint32_t)rdu16(p))); break;
+    case 6: P3D_EACH(f->col_off, v->col = from4444((uint32_t)rdu16(p))); break;
+    case 7: P3D_EACH(f->col_off, memcpy(&v->col, p, 4)); break;
+    default: P3D_EACH(0, (void)p; v->col = sh->ambient); break;
     }
-    o->n[2] = 1.0f;
-    if (sh->lit) {
-        const uint8_t *np = p + f->nrm_off;
-        if (f->nrm == 1) for (int k = 0; k < 3; k++) o->n[k] = (int8_t)np[k] / 127.0f;
-        else if (f->nrm == 2) for (int k = 0; k < 3; k++) o->n[k] = rds16(np + 2 * k) / 32767.0f;
-        else if (f->nrm == 3) for (int k = 0; k < 3; k++) o->n[k] = rdf(np + 4 * k);
-    }
-    if (f->wt) {
-        const uint8_t *wp = p + f->wt_off;
-        for (int i = 0; i < f->nweights; i++)
-            o->w[i] = f->wt == 1 ? (float)wp[i] / 128.0f : f->wt == 2 ? (float)rdu16(wp + i * 2) / 32768.0f : rdf(wp + i * 4);
-    }
+    if (sh->lit && f->nrm == 1) P3D_EACH(f->nrm_off, for (int k = 0; k < 3; k++) v->n[k] = (int8_t)p[k] / 127.0f);
+    else if (sh->lit && f->nrm == 2) P3D_EACH(f->nrm_off, for (int k = 0; k < 3; k++) v->n[k] = rds16(p + 2 * k) / 32767.0f);
+    else if (sh->lit && f->nrm == 3) P3D_EACH(f->nrm_off, for (int k = 0; k < 3; k++) v->n[k] = rdf(p + 4 * k));
+    else P3D_EACH(0, (void)p; v->n[2] = 1.0f);
+    const int nw = f->nweights;
+    if (f->wt == 1) P3D_EACH(f->wt_off, for (int k = 0; k < nw; k++) v->w[k] = (float)p[k] / 128.0f);
+    else if (f->wt == 2) P3D_EACH(f->wt_off, for (int k = 0; k < nw; k++) v->w[k] = (float)rdu16(p + k * 2) / 32768.0f);
+    else if (f->wt) P3D_EACH(f->wt_off, for (int k = 0; k < nw; k++) v->w[k] = rdf(p + k * 4));
+#undef P3D_EACH
 }
 
 static void p3d_fill(p3d_block *b, const vformat *f, const vshared *sh, int pad, float tsx, float tsy) {
@@ -198,13 +198,12 @@ static int p3d_prim(uint32_t type, uint32_t count, const vformat *f, const draw_
     /* The vertices the primitive names, each once. */
     static uint32_t index[65536];
     uint32_t lo = 0xFFFFFFFFu, hi = 0;
-    for (uint32_t i = 0; i < count; i++) {
-        uint32_t n = i;
-        if (f->idx == 1) n = ip[i];
-        else if (f->idx == 2) n = (uint32_t)rdu16(ip + i * 2);
-        else if (f->idx == 3) memcpy(&n, ip + i * 4, 4);
-        index[i] = n; if (n < lo) lo = n; if (n > hi) hi = n;
-    }
+#define P3D_INDICES(expr) for (uint32_t i = 0; i < count; i++) { const uint32_t n = (expr); index[i] = n; if (n < lo) lo = n; if (n > hi) hi = n; }
+    if (f->idx == 1) { P3D_INDICES(ip[i]) }
+    else if (f->idx == 2) { P3D_INDICES((uint32_t)rdu16(ip + i * 2)) }
+    else if (f->idx == 3) { for (uint32_t i = 0; i < count; i++) { uint32_t n; memcpy(&n, ip + i * 4, 4); index[i] = n; if (n < lo) lo = n; if (n > hi) hi = n; } }
+    else { P3D_INDICES(i) }
+#undef P3D_INDICES
     const uint32_t nv = hi - lo + 1;
     if (nv > 65535) return 0;
     const uint8_t *vp = (const uint8_t *)psp_mem_ptr(S.vaddr + lo * stride, nv * stride);
@@ -227,8 +226,8 @@ static int p3d_prim(uint32_t type, uint32_t count, const vformat *f, const draw_
         z.zfunc = (uint8_t)ZF[c->ztest_func & 7];
         z.zwrite = (uint8_t)c->zwrite;
     }
-    p2df_state_t fs;
-    if (!p2df_state(&fs, 0, 0, c->fb_fmt, &z)) return 0;
+    p2df_state_t fs = p3d_fs;
+    fs.key.ztest = z.ztest; fs.key.zfunc = z.zfunc; fs.key.zwrite = z.zwrite;
     float tsx = 1, tsy = 1;
     int textured = 0;
     if (c->textured) {
@@ -260,7 +259,9 @@ static int p3d_prim(uint32_t type, uint32_t count, const vformat *f, const draw_
             d.fpc.dither[y] = (uint16_t)S.cmd[C_DITHER0 + y] | 0x10000u | (over ? 0x20000u : 0) | ((uint32_t)G.scale << 24);
     d.slot = G.fidx;
     p3d_vert *out = (p3d_vert *)((char *)P3.fr[G.fidx].vmap + P3.fr[G.fidx].vused);
-    for (uint32_t i = 0; i < nv; i++) { p3d_vert v; p3d_read(f, vp + (size_t)i * stride, sh, &v); out[i] = v; }
+    static p3d_vert decoded[65536];             /* built here: the mapped memory is written once, in order */
+    p3d_read(f, vp, stride, nv, sh, decoded);
+    memcpy(out, decoded, (size_t)nv * sizeof *out);
     uint16_t *ix = (uint16_t *)((char *)P3.fr[G.fidx].imap + P3.fr[G.fidx].iused);
     uint32_t m = 0;
     const uint32_t step = type == 3 ? 3 : 1;
