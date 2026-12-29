@@ -21,7 +21,7 @@ static struct {
     VkDescriptorSetLayout dsl;
     VkPipelineLayout pl;
     VkShaderModule vs;
-    struct { VkBuffer vb, ib, ub; VkDeviceMemory vm, im, um; void *vmap, *imap, *umap; VkDeviceSize vused, iused, uused; VkDescriptorSet set; } fr[VK_NFRAMES];
+    struct { VkBuffer vb, ib, ub; VkDeviceMemory vm, im, um; void *vmap, *imap, *umap; VkDeviceSize vused, iused, uused; VkDescriptorSet set; int ub_ok; uint32_t ub_last; } fr[VK_NFRAMES];
     VkSampler mip_smp[16]; VkDescriptorSet mip_set[16];     /* wrap u, wrap v, mag linear, min linear */
     struct { p2df_key key; VkPipeline pipe; } pipes[P2D_MAX_PIPES];
     int npipes;
@@ -33,7 +33,7 @@ static void p3d_report(void) {
         fprintf(stderr, "p6vk3d: %llu primitives in P6VK, %llu left to the GE path\n", (unsigned long long)P3.prims, (unsigned long long)P3.fallback);
 }
 
-static void p3d_reset(int slot) { P3.fr[slot].vused = P3.fr[slot].iused = P3.fr[slot].uused = 0; }
+static void p3d_reset(int slot) { P3.fr[slot].vused = P3.fr[slot].iused = P3.fr[slot].uused = 0; P3.fr[slot].ub_ok = 0; }
 
 static int p3d_init(void) {
     const char *e = getenv("PES6_P6VK3D");
@@ -157,6 +157,37 @@ static void p3d_fill(p3d_block *b, const vformat *f, const vshared *sh, int pad,
     }
 }
 
+/* Everything p3d_fill reads. Most draws (the strips of one model) repeat the block of the one
+ * before: they point at it instead of building and writing it again. */
+typedef struct {
+    uint32_t r[80];
+    float proj[16], view[12], world[12], bone[96], tsx, tsy;
+    int wide, view_wide, wt, nweights, col, lit, fog, tw, th;
+} p3d_inputs;
+
+static int p3d_same_inputs(const vformat *f, const vshared *sh, float tsx, float tsy) {
+    static p3d_inputs last;
+    static const uint8_t R[] = { C_VPXSCALE, C_VPYSCALE, C_VPXCENTER, C_VPYCENTER, C_VPZSCALE, C_VPZCENTER, C_OFFSETX, C_OFFSETY,
+        C_MATALPHA, C_TEXSCALEU, C_TEXSCALEV, C_TEXOFFSETU, C_TEXOFFSETV, C_FOGEND, C_FOGSCALE };
+    static const uint8_t L[] = { C_MATEMISSIVE, C_AMBIENT, C_MATAMBIENT, C_MATDIFFUSE, C_AMBIENTALPHA, C_MATUPDATE, C_REVNORMAL };
+    p3d_inputs k;
+    int n = 0;
+    for (size_t i = 0; i < sizeof R; i++) k.r[n++] = S.cmd[R[i]];
+    if (sh->lit) {
+        for (size_t i = 0; i < sizeof L; i++) k.r[n++] = S.cmd[L[i]];
+        for (int i = 0; i < 4; i++) { k.r[n++] = S.cmd[C_LIGHTENABLE0 + i]; k.r[n++] = S.cmd[C_LIGHTTYPE0 + i]; }
+        for (int i = 0; i < 12; i++) { k.r[n++] = S.cmd[C_LIGHTPOS0 + i]; k.r[n++] = S.cmd[C_LIGHTATT0 + i]; k.r[n++] = S.cmd[C_LIGHTAMB0 + i]; }
+    }
+    while (n < 80) k.r[n++] = 0;
+    memcpy(k.proj, S.proj, sizeof k.proj); memcpy(k.view, S.view, sizeof k.view); memcpy(k.world, S.world, sizeof k.world);
+    if (f->wt) memcpy(k.bone, S.bone, sizeof k.bone); else memset(k.bone, 0, sizeof k.bone);
+    k.tsx = tsx; k.tsy = tsy; k.wide = G.wide; k.view_wide = g_view_wide; k.wt = f->wt; k.nweights = f->wt ? f->nweights : 0;
+    k.col = f->col >= 4; k.lit = sh->lit; k.fog = sh->fog; k.tw = (int)sh->tw; k.th = (int)sh->th;
+    if (!memcmp(&k, &last, sizeof k)) return 1;
+    last = k;
+    return 0;
+}
+
 /* Draw a primitive p3d_can accepted. 0: it could not, the GE's path draws it. */
 static int p3d_prim(uint32_t type, uint32_t count, const vformat *f, const draw_ctx *c, const vshared *sh) {
     static const uint32_t ISZ[4] = { 0, 1, 2, 4 };
@@ -239,16 +270,19 @@ static int p3d_prim(uint32_t type, uint32_t count, const vformat *f, const draw_
         ix[m++] = (uint16_t)(index[i + (odd ? 0 : 1)] - lo);
         ix[m++] = (uint16_t)(index[i + 2] - lo);
     }
-    p3d_block *b = (p3d_block *)((char *)P3.fr[G.fidx].umap + P3.fr[G.fidx].uused);
-    p3d_fill(b, f, sh, (G.wide - 480) / 2, tsx, tsy);
+    if (!p3d_same_inputs(f, sh, tsx, tsy) || !P3.fr[G.fidx].ub_ok) {
+        p3d_fill((p3d_block *)((char *)P3.fr[G.fidx].umap + P3.fr[G.fidx].uused), f, sh, (G.wide - 480) / 2, tsx, tsy);
+        P3.fr[G.fidx].ub_last = (uint32_t)P3.fr[G.fidx].uused;
+        P3.fr[G.fidx].ub_ok = 1;
+        P3.fr[G.fidx].uused += P3D_UB_STRIDE;
+    }
 
     d.count = m;
     d.first = (uint32_t)P3.fr[G.fidx].vused;
     d.ioff = (uint32_t)P3.fr[G.fidx].iused;
-    d.uoff = (uint32_t)P3.fr[G.fidx].uused;
+    d.uoff = P3.fr[G.fidx].ub_last;
     P3.fr[G.fidx].vused += (VkDeviceSize)nv * sizeof(p3d_vert);
     P3.fr[G.fidx].iused += ((VkDeviceSize)m * 2 + 3) & ~(VkDeviceSize)3;
-    P3.fr[G.fidx].uused += P3D_UB_STRIDE;
     P3.prims++;
     p2d_append(&d, (int)(tg - G.target) + 1);
     return 1;

@@ -905,6 +905,7 @@ static void p2d_append(const p2d_draw *nd, int fbo) {
  * Invalid as soon as anything else records (another kind of draw, a new pass, a new buffer). */
 static struct {
     int valid, slot, wide;
+    uint32_t uoff;
     p2df_key key;
     VkPipeline pipe;
     VkRect2D sc;
@@ -1026,7 +1027,10 @@ static void p3d_record(VkCommandBuffer cb, const p2d_draw *d, const VkDescriptor
         vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, P3.pl, 0, 2, sets, 0, NULL);
         B3.tex[0] = sets[0]; B3.tex[1] = sets[1];
     }
-    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, P3.pl, 2, 1, &P3.fr[d->slot].set, 1, &d->uoff);
+    if (all_new || d->slot != B3.slot || d->uoff != B3.uoff) {
+        vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, P3.pl, 2, 1, &P3.fr[d->slot].set, 1, &d->uoff);
+        B3.uoff = d->uoff;
+    }
     if (all_new || memcmp(&B3.pc, &d->fpc, sizeof d->fpc)) {
         vkCmdPushConstants(cb, P3.pl, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof d->fpc, &d->fpc);
         B3.pc = d->fpc;
