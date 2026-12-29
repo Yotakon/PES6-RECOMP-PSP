@@ -3579,6 +3579,31 @@ void pes6_ge_pump(void) { ge_deliver(); }
 
 static void rec_list(const ge_list *l);
 
+/* PES6_GE2_CHECK=1: el recorrido nuevo (ge2_list.c) va por delante de cada tramo y se compara
+ * dibujo a dibujo con el de abajo. No cambia lo que se dibuja. */
+#include "ge2_list.c"
+static struct { int on, n, at; uint64_t draws, bad; ge2_regs regs; ge2_cursor cur[MAX_LISTS]; ge2_draw d[65536]; } G2 = { .on = -1 };
+static void ge2_keep(const ge2_draw *d) { if (G2.n < 65536) G2.d[G2.n++] = *d; }
+
+static void ge2_ahead(const ge_list *l) {
+    ge2_cursor *c = &G2.cur[l - g_list];
+    if (c->pc != l->pc) { memset(c, 0, sizeof *c); c->pc = l->pc; }   /* lista nueva */
+    G2.n = G2.at = 0;
+    ge2_walk(c, l->stall, &G2.regs, ge2_keep);
+}
+
+static void ge2_compare(uint32_t arg) {
+    const ge2_draw *d = G2.at < G2.n ? &G2.d[G2.at++] : NULL;
+    const uint32_t vt = S.cmd[C_VTYPE] & 0xFFFFFF, idx = vt >> 11 & 3;
+    if (!d || d->prim != arg || d->vtype != vt || d->vaddr != S.vaddr || (idx && d->iaddr != S.iaddr))
+        if (G2.bad++ < 10)
+            fprintf(stderr, "[ge2] distinto: prim %06x/%06x vtype %06x/%06x vaddr %08x/%08x\n",
+                    d ? d->prim : 0, arg, d ? d->vtype : 0, vt, d ? d->vaddr : 0, S.vaddr);
+    if (++G2.draws % 1000000 == 0)
+        fprintf(stderr, "[ge2] %llu dibujos comparados, %llu distintos\n",
+                (unsigned long long)G2.draws, (unsigned long long)G2.bad);
+}
+
 static void run_list(ge_list *l) {
     /* A list whose JUMPs form a cycle is ordinary (a game parks the GE on one
      * while it builds the next frame), so execution is bounded. */
@@ -3589,6 +3614,8 @@ static void run_list(ge_list *l) {
     g_tex_epoch++;                   /* the CPU may have written texels since the last list */
     g_dl_stack = l->stack;
     g_dl_sp = &l->sp;
+    if (G2.on < 0) G2.on = getenv("PES6_GE2_CHECK") != NULL;
+    if (G2.on) ge2_ahead(l);
     while (budget--) {
         if (l->stall && l->pc == l->stall) return;
 
@@ -3606,7 +3633,7 @@ static void run_list(ge_list *l) {
         switch (cmd) {
         case C_VADDR: S.vaddr = rel_addr(arg); break;
         case C_IADDR: S.iaddr = rel_addr(arg); break;
-        case C_PRIM:  draw_timed(arg); break;
+        case C_PRIM:  if (G2.on) ge2_compare(arg); draw_timed(arg); break;
         case C_BEZIER: case C_SPLINE: g_stats.skipped_prims++; break;
         case C_BBOX:  break;                 /* treated as "visible" */
         case C_BJUMP: break;                 /* ...so the conditional skip is not taken */
