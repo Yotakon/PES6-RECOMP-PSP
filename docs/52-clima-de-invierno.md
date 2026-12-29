@@ -13,6 +13,9 @@ salpicaduras 0x18E140/0x18DB60).
 - **Dibujo**: tras la escena y antes del HUD (`pes6_ge_set_overlay`). La cámara es la vista de la escena
   (`main_camera_view`, hook `camera_set_view`); el overlay dibuja en espacio de mundo con la proyección
   del juego.
+- **Pantalla ancha**: PS2 genera lluvia y nieve para 4:3. Con una cámara más ancha el mismo campo se
+  repite a los lados (`wide_copies`), según la proporción de la proyección; simulación, tamaños y
+  densidad no cambian.
 - **Lluvia (1:1 PS2)**: 72 gotas en el mundo, cajas A (7000 delante, mitad 4000/3800/4000) y B (2000,
   1500/1300/1500) con `fwd.y` recortado a <=0; velocidad (8,160,8), cola (-9,-180,-9); `reset` nace en
   `[A - 2*mitad, A]` (0x184A60, fórmula original, no un error); modo variable/constante `rand(3) != 0`
