@@ -585,25 +585,28 @@ int pes6_chara_feet(int i, float out[2][16]) {
  * esta en RIG_STRUCT (0x089AFF10): puntero a 19 matrices 4x4 (t1_00..t1_18). */
 void pes6_weather_model_render(uint32_t node, uint32_t instance, uint32_t matrix) {
     if (!matrix) return;
-    if (pes6_scene() != PES6_SCENE_MATCH) return;
+    /* training and WIRELESS play on the pitch too: the feints need the boots there; the breath is the match's */
+    const uint32_t scene = pes6_scene();
+    if (scene != PES6_SCENE_MATCH && scene != PES6_SCENE_TRAINING && scene != PES6_SCENE_WIRELESS) return;
     int idx = -1;
     for (int i = 0; i < PES6_CHARAS; i++)
         if (pes6_chara_render_node(i) == node) { idx = i; break; }
     if (idx < 0) return;
     const float *nm = (const float *)psp_mem_ptr(matrix, 64);
     if (!nm) return;
-    const uint32_t mats = psp_read32(0x089AFF10u);
-    if (!mats) return;
-    const float *b12 = (const float *)psp_mem_ptr(mats + 12u * 64u, 64);
-    const float *b13 = (const float *)psp_mem_ptr(mats + 13u * 64u, 64);
-    const float *b16 = (const float *)psp_mem_ptr(mats + 16u * 64u, 64);
-    wx_pose_store(idx, nm, b12, b13, b16);
     /* The boots, for the feints: the instance's own bone array (+0x1c), which gives them where they are on the
      * pitch; the live rig's translations do not. */
     const uint32_t own = instance ? psp_read32(instance + 0x1cu) : 0u;
     const float *f12 = own ? (const float *)psp_mem_ptr(own + 12u * 64u, 64) : NULL;
     const float *f13 = own ? (const float *)psp_mem_ptr(own + 13u * 64u, 64) : NULL;
     if (f12 && f13) { mat4_mul_col(g_feet[idx][0], nm, f12); mat4_mul_col(g_feet[idx][1], nm, f13); }
+    if (scene != PES6_SCENE_MATCH) return;
+    const uint32_t mats = psp_read32(0x089AFF10u);
+    if (!mats) return;
+    const float *b12 = (const float *)psp_mem_ptr(mats + 12u * 64u, 64);
+    const float *b13 = (const float *)psp_mem_ptr(mats + 13u * 64u, 64);
+    const float *b16 = (const float *)psp_mem_ptr(mats + 16u * 64u, 64);
+    wx_pose_store(idx, nm, b12, b13, b16);
 }
 
 /* 0x99F490: disparadores de pies y balon en vivo. */

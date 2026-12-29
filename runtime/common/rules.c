@@ -1289,10 +1289,63 @@ static void flick_watch(void) {
 static void flick_axes(uint32_t ch, float *fx, float *fz, float *sx, float *sz);
 static int flick_ankles(float out[2][3]);
 static int flick_boot_on_ball(void);
+static void flick_predict(void);
+static int flick_height(const pes6_sheet *sheet);
+static float g_toe[2][2], g_toe_y[2];                        /* where each boot points: on the grass, and down */
 /* PES 2021's second hit of the croqueta has the ball 18 cm from the ankle (hit_data: 17 ahead, 6 across). */
 #define DT_TOE (16.0f * 13465.0f / 52.5f / 100.0f)       /* ankle bone to the boot's tip */
 #define DT_HIT_REACH (14.0f * 13465.0f / 52.5f / 100.0f) /* the ball's radius and the boot's half width */
 #define DT_HIT_WAIT 8.0f                              /* clip frames at most */
+
+/* The trot croqueta (doble_toque.mot) plays as PES 2021 has it (the user's rule, 2026-12-29): the man takes the clip's
+ * own travel, with no step added towards the ball; the first boot that meets it is the first hit. The values below were
+ * measured in game on its drawn boots, on a man of DT_SECOND_CM. */
+#define DT_SECOND_CM    188.0f
+/* And where the other boot takes it: PES 2021's vector runs behind that boot on the port's body, so the ball is sent to
+ * where the boot is on frame DT_SECOND_FRAME (cm from where the clip has him), still forward and across at once. */
+#define DT_SECOND_SIDE  44.0f
+#define DT_SECOND_FWD   28.0f
+#define DT_SECOND_FRAME 31.0f
+
+/* The distance from the ball's centre to a boot, the segment from the ankle to its tip, height included. */
+static float flick_boot_gap(const float a[3], int k) {
+    const uint32_t ball = psp_read32(PES6_BALL_PTR);
+    const float d[3] = { g_toe[k][0], g_toe_y[k], g_toe[k][1] };
+    const float len = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    if (!(len > 0.0f)) return INFINITY;
+    const float v[3] = { psp_read_f32(ball + 0x10u) - a[0], psp_read_f32(ball + 0x14u) - a[1], psp_read_f32(ball + 0x18u) - a[2] };
+    const float t = fminf(DT_TOE, fmaxf(0.0f, (v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / len));
+    const float ex = v[0] - t * d[0] / len, ey = v[1] - t * d[1] / len, ez = v[2] - t * d[2] / len;
+    return sqrtf(ex * ex + ey * ey + ez * ez);
+}
+
+/* The trot croqueta's clip is played as it is, with no step added to the man. PES 6's jog ball runs ahead of it, so
+ * the order slows the ball down to his feet (the user's rule, 2026-12-29): it rolls, in the game's own physics, to
+ * where the first boot is on frame DT_FIRST_FRAME. Cm from where the clip has him, measured in game on the drawn boots
+ * of a man of DT_SECOND_CM. */
+#define DT_FIRST_SIDE  (-32.0f)
+#define DT_FIRST_FWD   22.0f
+#define DT_FIRST_FRAME 25.3f
+static void flick_roll(uint32_t ball, float tx, float tz, int steps);
+
+/* Asked again on every step up to the hit: the ball is only sent again if its path no longer ends there (the game
+ * touched it), and it is left free for a rival to take. */
+static void flick_brake(float frame) {
+    const uint32_t ball = psp_read32(PES6_BALL_PTR);
+    const pes6_sheet *sheet = pes6_chara_sheet(pes6_chara_at(g_flick.who));
+    const int n = (int)lroundf((DT_FIRST_FRAME - frame) / flick_rate());
+    if (!ball || n < 2 || n > 224) return;
+    const float c = (sheet ? (float)flick_height(sheet) : DT_SECOND_CM) / DT_SECOND_CM * (13465.0f / 52.5f) / 100.0f;
+    float adv, lat;
+    flick_root(DT_FIRST_FRAME, &adv, &lat);
+    const float tx = g_flick.x0 + g_flick.fx * adv + g_flick.sx * lat + c * (DT_FIRST_SIDE * g_flick.sx + DT_FIRST_FWD * g_flick.fx);
+    const float tz = g_flick.z0 + g_flick.fz * adv + g_flick.sz * lat + c * (DT_FIRST_SIDE * g_flick.sz + DT_FIRST_FWD * g_flick.fz);
+    flick_predict();
+    if (hypotf(psp_read_f32(ball + 0x47Cu + 4u * (uint32_t)(n - 1)) - tx,
+               psp_read_f32(ball + 0xB7Cu + 4u * (uint32_t)(n - 1)) - tz) <= 0.04f * (13465.0f / 52.5f)) return;
+    flick_roll(ball, tx, tz, n);
+    psp_write8(ball + 0x67u, 0);
+}
 
 static void flick_start(int who, int mirror, int move) {
     if (g_flick.on || !flick_motion_load(&g_moves[move])) return;
@@ -1314,6 +1367,12 @@ static void flick_start(int who, int mirror, int move) {
     g_flick.launched = 0;
     g_flick.n1 = 0;
     g_flick.ritmo = flick_ritmo(pes6_chara_sheet(pes6_chara_at(who)));
+    /* The croqueta plays the same whatever his Dribble Speed (the user's rule, 2026-12-29): only his height, as PES 2021
+     * has it, is left in its rhythm. */
+    if (flick_is_doubletouch(move)) {
+        const pes6_sheet *sheet = pes6_chara_sheet(pes6_chara_at(who));
+        g_flick.ritmo = sheet ? 0.99375f + 0.75f * flick_height_rate(sheet) * 0.175f : 1.0f;
+    }
     fprintf(stderr, "[flick] rhythm %.3f\n", g_flick.ritmo);
     g_flick.hopped = 0;
     g_flick.grip = -1;
@@ -1343,7 +1402,8 @@ static void flick_start(int who, int mirror, int move) {
         /* The croqueta does not take the ball to the boot: he steps so that the clip's first hit falls where the ball
          * will be at that frame (the game's own prediction). */
         g_flick.wx = g_flick.wz = 0.0f;
-        if (g_move->pitch && (g_move->keys > 1 || flick_is_nutmeg(move) || flick_is_trap(move))) {
+        if (g_move->pitch && move != FLICK_DOUBLETOUCH &&
+            (g_move->keys > 1 || flick_is_nutmeg(move) || flick_is_trap(move))) {
             int n = (int)lroundf((g_move->ball[0].t - g_move->from) / flick_rate());
             n = n < 1 ? 1 : n > 224 ? 224 : n;
             const float kx = g_move->ball[0].x * g_move->unit, kz = g_move->ball[0].z * g_move->unit;
@@ -1465,7 +1525,6 @@ static void flick_roll(uint32_t ball, float tx, float tz, int steps) {
  * ball before that frame); then it follows the clip's keys, on his feet, until the contact frame. */
 /* The ankle bones of the man doing the move, in field units. His own drawn character (g_flick.who is the
  * same character index weather.c stores): another one stepping close must not be taken for his boots. */
-static float g_toe[2][2], g_toe_y[2];                        /* and where each boot points: on the grass, and down */
 static int flick_ankles(float out[2][3]) {
     /* The bodies are numbered apart from the match's players: his is the one standing where he is. */
     if (g_flick.who <= 0) return 0;
@@ -1567,7 +1626,8 @@ static void flick_hold(float frame) {
      * reaches it, that touch rolls it to the other one, and the contact frame's is the game's. Only the sole's roll
      * carries it, while the boot is on top of it. */
     if (g_move->pitch) {
-        if (frame < g_move->ball[0].t) return;
+        const int trot = g_move == &g_moves[FLICK_DOUBLETOUCH];
+        if (frame < (trot && !g_flick.hopped ? g_move->from + 1.0f : g_move->ball[0].t)) return;
         if (flick_is_nutmeg((int)(g_move - g_moves))) return;    /* one hit: the launch's */
         /* The standing special croqueta's first hit waits for the boot to reach the ball, as its second one does (the user's
          * rule: the foot plays it): on the port's bodies that is a frame or two after PES 2021's. */
@@ -1578,10 +1638,34 @@ static void flick_hold(float frame) {
         {
             const int last = g_move->keys - 1;
             if (!g_flick.hopped) {
-                const float x = g_move->ball[last].x * g_move->unit, z = g_move->ball[last].z * g_move->unit;
-                flick_roll(ball, g_flick.x0 + g_flick.wx + x * g_flick.sx + z * g_flick.fx,
-                           g_flick.z0 + g_flick.wz + x * g_flick.sz + z * g_flick.fz,
-                           (int)lroundf((g_move->touch - frame) / flick_rate()));
+                float x = g_move->ball[last].x * g_move->unit, z = g_move->ball[last].z * g_move->unit;
+                float tx = g_flick.x0 + g_flick.wx, tz = g_flick.z0 + g_flick.wz;
+                if (trot) {
+                    /* The first hit is the boot's: the first of the two that meets the ball. */
+                    float a[2][3];
+                    if (!flick_ankles(a)) return;
+                    const float g0 = flick_boot_gap(a[0], 0), g1 = flick_boot_gap(a[1], 1);
+                    if (fminf(g0, g1) > DT_HIT_REACH + 2.0f) { flick_brake(frame); return; }
+                    g_flick.grip = g1 < g0;
+                    fprintf(stderr, "[flick] first hit frame %.0f boot %d gap %.0f cm\n", frame, g_flick.grip, fminf(g0, g1) / (13465.0f / 52.5f) * 100.0f);
+                    /* PES 2021's order (0x1407df840, docs/87 12.1): destination = where the ball is now + the vector
+                     * between the clip's two hits, as far forward as across. */
+                    x -= g_move->ball[0].x * g_move->unit;
+                    z -= g_move->ball[0].z * g_move->unit;
+                    tx = psp_read_f32(ball + 0x10u);
+                    tz = psp_read_f32(ball + 0x18u);
+                }
+                float gx = tx + x * g_flick.sx + z * g_flick.fx, gz = tz + x * g_flick.sz + z * g_flick.fz, on = g_move->touch;
+                if (trot) {
+                    const pes6_sheet *sheet = pes6_chara_sheet(pes6_chara_at(g_flick.who));
+                    const float c = (sheet ? (float)flick_height(sheet) : DT_SECOND_CM) / DT_SECOND_CM * (13465.0f / 52.5f) / 100.0f;
+                    float adv, lat;
+                    flick_root(DT_SECOND_FRAME, &adv, &lat);
+                    gx = g_flick.x0 + g_flick.wx + g_flick.fx * adv + g_flick.sx * lat + c * (DT_SECOND_SIDE * g_flick.sx + DT_SECOND_FWD * g_flick.fx);
+                    gz = g_flick.z0 + g_flick.wz + g_flick.fz * adv + g_flick.sz * lat + c * (DT_SECOND_SIDE * g_flick.sz + DT_SECOND_FWD * g_flick.fz);
+                    on = DT_SECOND_FRAME;
+                }
+                flick_roll(ball, gx, gz, (int)lroundf((on - frame) / flick_rate()));
                 g_flick.hopped = 1;
             }
             return;
@@ -1687,6 +1771,7 @@ static int flick_dt_met(void) {
     const float *d = g_toe[!g_flick.grip];                  /* the foot bone's long axis */
     const float len = hypotf(d[0], d[1]);
     if (!(len > 0.0f)) return 0;
+    if (g_move == &g_moves[FLICK_DOUBLETOUCH]) return flick_boot_gap(f, !g_flick.grip) <= DT_HIT_REACH + 2.0f;
     return hypotf(f[0] + d[0] / len * DT_TOE - x, f[2] + d[1] / len * DT_TOE - z) <= DT_HIT_REACH;
 }
 

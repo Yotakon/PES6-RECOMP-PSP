@@ -629,3 +629,12 @@ Primer toque de la especial parado (28/12/2026): el balón no sale hasta que una
 - Contacto adaptado al cuerpo del port: el balón se coloca con su superficie sobre la rodilla (a 83 cm) y sobre el pie (a 101 cm), hacia donde lo tiene PES 2021.
 - Vuelo con la física del port; cada toque empieza donde acaba el anterior. Valores del port: 1,1 s del último toque al césped, alcance de 1 m al balón, 6 cm de radio de la pierna.
 - El túnel es solo de balón por bajo.
+
+## Croqueta especial al trote sin pasos añadidos (2026-12-29, reglas del usuario)
+
+- Solo `doble_toque.mot` (Técnica 90 o más, al trote). El clip se reproduce con su propio avance: no se mueve al jugador hacia el balón.
+- El balón de conducción de PES 6 se adelanta al clip: al pedir la jugada se frena, rodando con la física del juego, hasta donde estará la primera bota en el cuadro 25,3.
+- El primer golpe es el de la primera bota que toca el balón (distancia 3D, con altura). El segundo va a donde estará la otra bota en el cuadro 31, en diagonal.
+- Los puntos de las botas (cm) están medidos en juego sobre un jugador de 188 cm; no salen de PES 2021.
+- La Velocidad de regate ya no cambia el ritmo de la croqueta; la estatura sí.
+- Probado en entrenamiento libre solo con Henry (4 momentos). Sin probar: otros jugadores, interrupción de un rival y teléfono.
