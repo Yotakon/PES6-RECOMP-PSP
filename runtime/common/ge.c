@@ -60,7 +60,7 @@ enum {
     C_MATEMISSIVE = 0x54, C_MATDIFFUSE = 0x56, C_AMBIENT = 0x5C, C_AMBIENTALPHA = 0x5D,
     C_LIGHTENABLE0 = 0x18, C_LIGHTTYPE0 = 0x5F, C_LIGHTPOS0 = 0x63, C_LIGHTATT0 = 0x7B,
     C_LIGHTAMB0 = 0x8F,
-    C_TEXLEVEL = 0xC8,
+    C_TEXLEVEL = 0xC8, C_TEXLODSLOPE = 0xD0,
     C_WORLDN = 0x3A, C_WORLDD = 0x3B, C_VIEWN = 0x3C, C_VIEWD = 0x3D,
     C_PROJN = 0x3E, C_PROJD = 0x3F, C_TGENN = 0x40, C_TGEND = 0x41,
     C_VPXSCALE = 0x42, C_VPYSCALE = 0x43, C_VPZSCALE = 0x44,
@@ -2019,6 +2019,12 @@ static struct {
     uint64_t cpu_ns;
 } g_p6m;
 
+#if defined(PES6_HAVE_GL) && defined(PES6_USE_VK)
+static float g_hide2d[2][4];
+static int g_hide2d_n;
+static int g_mesh_skip;
+static uint32_t g_mesh_tex;
+#endif
 #ifdef PES6_HAVE_GL
 #ifdef PES6_USE_VK
 #include "ge_vk.c"          /* the same, on Vulkan (docs/43-vulkan.md) */
@@ -2677,6 +2683,10 @@ void pes6_ge_overlay_tex(const uint32_t *px, int w, int h, const pes6_ge_tpt *pt
     rec_overlay_tex(px, w, h, pts, count);
     overlay_tex_pts_draw(g_ov_call_cmd, g_ov_call_proj, g_ov_call_cam, px, w, h, pts, count);
 }
+float pes6_ge_overlay_aspect(void) {
+    if (!g_ov_call || !g_ov_call_proj || g_ov_call_proj[0] == 0.0f) return 4.0f / 3.0f;
+    return fabsf(g_ov_call_proj[5] / g_ov_call_proj[0]);
+}
 #define OVERLAY_CAMS 8
 static struct {
     int n, cam;                        /* matrices seen this frame; the one picked */
@@ -3110,6 +3120,16 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         }
     }
 
+#if defined(PES6_HAVE_GL) && defined(PES6_USE_VK)
+    /* The 2D is P6VK's (p6vk2d.c): through-mode triangles and sprites never reach the GE's path. */
+    if (f.through && type >= 3 && type <= 6 && p2d_on()) {
+        if (!g_nodraw) p2d_prim(type, count);
+        if (f.idx) S.iaddr += count * ISZ[f.idx];
+        else       S.vaddr += count * stride;
+        return;
+    }
+#endif
+
     draw_ctx c;
     int drawable = !g_nodraw && count && stride && f.pos && draw_setup(&c);
     if (drawable && !(type == 3 || type == 4 || type == 5 || type == 6)) {
@@ -3182,7 +3202,12 @@ GE_STAGE static void draw_prim(uint32_t arg) {
          * takes the projection this primitive already folded; the chained mode (PES6_GE_FOLD=0)
          * folds it once here, still not per vertex. Skinned geometry needs the whole block. */
         const int xf = xf_wanted();
-        if (xf && G.on && !f.through && type != 6 && !c.clear) {
+#if defined(PES6_USE_VK)
+        const int own = p3d_can(&f, &c, type, count);     /* P6VK draws it: no block for the old shader */
+#else
+        const int own = 0;
+#endif
+        if (xf && !own && G.on && !f.through && type != 6 && !c.clear) {
             const int skin = f.wt && xf >= 2;
             if (!f.wt) {
                 if (!sh.screen) memcpy(g_xf_m, sh.m, sizeof g_xf_m);
@@ -3276,6 +3301,10 @@ GE_STAGE static void draw_prim(uint32_t arg) {
 
         /* La primitiva ya la sustituyo una malla (cara/pelo/cuerpo PS2): no transformar sus
          * vertices en CPU para descartarlos despues. */
+#if defined(PES6_HAVE_GL) && defined(PES6_USE_VK)
+        if (drawable && !sub && p3d_can(&f, &c, type, count) && p3d_prim(type, count, &f, &c, &sh)) drawable = 0;
+        else if (drawable && !sub && G.on && !f.through && !c.clear) P3.fallback++;
+#endif
         if (drawable && !sub) {
         uint32_t n = 0;
         for (uint32_t i = 0; i < count && i < MAX_VERTS; i++, n++) {

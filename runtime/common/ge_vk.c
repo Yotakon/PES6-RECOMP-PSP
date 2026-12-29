@@ -507,6 +507,8 @@ void *pes6_vk_window;                /* the ANativeWindow, set by the host befor
 
 static void gl_flush(void);
 static void vk_frame_ready(void);
+static void p2d_frame_begin(int slot);
+static int p2d_init(void);
 void pes6_vk_swap(void);
 
 #define VKOK(x) do { VkResult _r = (x); if (_r != VK_SUCCESS) { fprintf(stderr, "ge_vk: %s failed (%d) at %s:%d\n", #x, (int)_r, __FILE__, __LINE__); return -1; } } while (0)
@@ -621,7 +623,8 @@ static int gl_make_target(gl_target *t, int w, int h) {
     memset(t, 0, sizeof *t);
     t->w = w; t->h = h;
     if (vk_make_image(w, h, COLOR_FMT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
-                      VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT,
+                      VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT,
+                      VK_IMAGE_ASPECT_COLOR_BIT,
                       &t->color, &t->cmem, &t->cview) != 0) return -1;
     if (vk_make_image(w, h, DEPTH_FMT, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                       VK_IMAGE_ASPECT_DEPTH_BIT, &t->depth, &t->dmem, &t->dview) != 0) return -1;
@@ -1516,6 +1519,7 @@ static void vk_frame_ready(void) {
     f->dcb_n = 0;
     f->voff = 0;
     f->toff = 0;
+    p2d_frame_begin(G.fidx);
     g_cl_in = 0;
     g_cl_tail = GL_CLOTH_FRAME;
 
@@ -1628,10 +1632,12 @@ int pes6_ge_gl_enable(int scale) {
     at[1] = at[0];
     at[1].format = DEPTH_FMT;
     at[1].initialLayout = at[1].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-    VkAttachmentReference cr = { 0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL }, dr = { 1, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL };
+    /* The colour is also the input attachment P6VK reads its destination from: GENERAL in the pass. */
+    VkAttachmentReference cr = { 0, VK_IMAGE_LAYOUT_GENERAL }, dr = { 1, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL };
     VkSubpassDescription sp = { 0 };
     sp.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS; sp.colorAttachmentCount = 1; sp.pColorAttachments = &cr; sp.pDepthStencilAttachment = &dr;
-    VkSubpassDependency dep[2] = { { 0 }, { 0 } };
+    sp.inputAttachmentCount = 1; sp.pInputAttachments = &cr;
+    VkSubpassDependency dep[3] = { { 0 }, { 0 }, { 0 } };
     const VkPipelineStageFlags ST = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
     const VkAccessFlags AC = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
                              VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
@@ -1640,8 +1646,11 @@ int pes6_ge_gl_enable(int scale) {
     dep[1].srcSubpass = 0; dep[1].dstSubpass = VK_SUBPASS_EXTERNAL; dep[1].srcStageMask = ST;
     dep[1].dstStageMask = ST | VK_PIPELINE_STAGE_TRANSFER_BIT; dep[1].srcAccessMask = AC;
     dep[1].dstAccessMask = AC | VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
+    dep[2].srcSubpass = 0; dep[2].dstSubpass = 0; dep[2].dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT;
+    dep[2].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT; dep[2].dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+    dep[2].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT; dep[2].dstAccessMask = VK_ACCESS_INPUT_ATTACHMENT_READ_BIT;
     VkRenderPassCreateInfo rpi = { VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO };
-    rpi.attachmentCount = 2; rpi.pAttachments = at; rpi.subpassCount = 1; rpi.pSubpasses = &sp; rpi.dependencyCount = 2; rpi.pDependencies = dep;
+    rpi.attachmentCount = 2; rpi.pAttachments = at; rpi.subpassCount = 1; rpi.pSubpasses = &sp; rpi.dependencyCount = 3; rpi.pDependencies = dep;
     /* Variants that differ only in load/store actions are compatible with each other (same formats, same
      * layouts): the pipelines work with all of them. Index bits: 1 clear the colour, 2 clear the depth,
      * 4 do not keep the depth afterwards. On a tiler a CLEAR load never reads the image from memory and a
@@ -1717,6 +1726,7 @@ int pes6_ge_gl_enable(int scale) {
     if (!G.verts) return -1;
     if (G.surf && vk_make_swapchain() != 0) return -1;
     gl_fixed_ready(0);     /* las mallas fijas de los cuerpos P6M: 130 ms si se crean en el saque */
+    if (p2d_init() != 0) return -1;
     G.ready = 1;
     G.on = 1;
     return 0;
@@ -1839,7 +1849,7 @@ static inline uint64_t gl_now(void) {
  * a mobile driver (measured on Adreno 610) every write to a vertex buffer in
  * mid-frame costs ~0.7 ms, however it is done (glBufferData, glBufferSubData
  * or an unsynchronized map): ~200 batches made a match frame take 180 ms. */
-typedef struct { gl_state st; uint32_t first, count; int fixed; uint32_t vbase; uint8_t p6m; } gl_cmd;   /* fixed: indexed, from g_fix (vbase = its first vertex) */
+typedef struct { gl_state st; uint32_t first, count; int fixed; uint32_t vbase; uint8_t p6m; uint32_t p2d; } gl_cmd;   /* fixed: indexed, from g_fix (vbase = its first vertex) */
 #define GL_MAX_CMDS 16384
 static gl_cmd *g_cmds;
 static uint32_t g_ncmds, g_nverts;
@@ -2007,8 +2017,50 @@ static void vk_end_pass(VkCommandBuffer cb, vk_rs *rs) {
 static VkBuffer g_fix, g_fix_idx;         /* fixed meshes and their 16-bit indices (below, gl_fixed_add) */
 static uint32_t g_fix_used, g_fix_iused, g_fix_n;   /* (defined again below) */
 
+#include "p6vk2d.c"          /* the 2D: P6VK's own renderer */
+
+/* A P6VK 2D draw in the command order: opens its target's pass if needed, and leaves the GE's
+ * bindings to be made again. */
+static void p2d_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
+    const p2d_draw *d = &P2.draws[cmd->p2d - 1];
+    gl_target *tg = &G.target[cmd->st.fbo - 1];
+    if (rs->tgt != cmd->st.fbo) {
+        vk_end_pass(cb, rs);
+        int end = rs->idx;
+        while (end < (int)g_ncmds && (int)g_cmds[end].st.fbo == cmd->st.fbo) end++;
+        const int final_pass = rs->end_frame && rs->last[cmd->st.fbo] < end;
+        const int clear = d->full_clear && (g_glx & GLX_CLEAR);
+        int v = 0;
+        if (clear) v |= 3; else if (!tg->depth_valid) v |= 2;
+        if (final_pass) v |= 4;
+        tg->depth_valid = !final_pass;
+        VkClearValue cv[2];
+        memset(cv, 0, sizeof cv);
+        cv[0].color.float32[3] = 1.0f;
+        cv[1].depthStencil.depth = 1.0f;
+        if (clear) {
+            memcpy(cv[0].color.float32, d->clear_rgba, sizeof d->clear_rgba);
+            cv[1].depthStencil.depth = d->clear_z;
+        }
+        VkRenderPassBeginInfo bi = { VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO };
+        bi.renderPass = G.rpv[v]; bi.framebuffer = tg->fb; bi.renderArea.extent.width = (uint32_t)tg->w; bi.renderArea.extent.height = (uint32_t)tg->h;
+        bi.clearValueCount = 2; bi.pClearValues = cv;
+        vkCmdBeginRenderPass(cb, &bi, VK_SUBPASS_CONTENTS_INLINE);
+        rs->tgt = cmd->st.fbo;
+        G.target_switches++;
+        if (clear) { rs->pipe = VK_NULL_HANDLE; rs->set = VK_NULL_HANDLE; rs->xoff = ~0u; rs->fixed = -1; G.draws++; return; }
+    }
+    p2d_record(cb, cmd->p2d - 1, cmd->st.fbo - 1);
+    rs->pipe = VK_NULL_HANDLE; rs->set = VK_NULL_HANDLE; rs->xoff = ~0u;
+    rs->have_vp = rs->have_sc = rs->have_bc = rs->have_pc = 0;
+    rs->morph = 0;
+    rs->fixed = -1;                     /* the vertex buffer bound is P6VK's */
+    G.draws++;
+}
+
 /* Apply one command's state and draw it from the bound vertex buffer. */
 static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
+    if (cmd->p2d) { p2d_run(cb, rs, cmd); return; }
     const gl_state *st = &cmd->st;
     const int s = G.scale;
     int began = 0;
@@ -2175,6 +2227,7 @@ static uint64_t g_gl_mix[8];         /* triangles: all, alpha tested, blended, n
 static char g_gl_first[160];
 static void gl_note_frame(void) {
     for (uint32_t i = 0; i < g_ncmds; i++) {
+        if (g_cmds[i].p2d) continue;
         const gl_state *st = &g_cmds[i].st;
         const uint64_t tris = g_cmds[i].count / 3;
         if (st->clear) { g_gl_mix[4]++; continue; }
@@ -2184,7 +2237,7 @@ static void gl_note_frame(void) {
         if (!st->ztest) g_gl_mix[3] += tris;
     }
     const gl_cmd *c = &g_cmds[0];
-    if (c->fixed) return;
+    if (c->fixed || c->p2d) return;
     const gl_vert *v = &G.verts[c->first];
     snprintf(g_gl_first, sizeof g_gl_first, "first clear=%d c%d a%d d%d scissor %d,%d-%d,%d verts %u x %.0f..%.0f y %.0f..%.0f z %.0f col %08X",
              c->st.clear, c->st.clear_color, c->st.clear_alpha, c->st.clear_depth, c->st.sx0, c->st.sy0, c->st.sx1, c->st.sy1,
@@ -2195,7 +2248,7 @@ static void gl_note_frame(void) {
  * buffer. Submitted at once; the fence of the frame's last submission (the present) says when it is over. */
 static int g_end_frame;              /* set while the flush at the frame's end runs */
 static void gl_flush(void) {
-    if (!g_ncmds && !g_cl_njobs) return;
+    if (!g_ncmds && !g_cl_njobs && !P2.nup) return;
     if (g_gl_timing < 0) g_gl_timing = getenv("PES6_GL_TIMING") != NULL;
     uint64_t _t = g_gl_timing ? gl_now() : 0;
     vk_frame_ready();
@@ -2252,6 +2305,7 @@ static void gl_flush(void) {
         ai.commandPool = f->pool; ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; ai.commandBufferCount = 1;
         if (vkAllocateCommandBuffers(G.dev, &ai, &cb) != VK_SUCCESS) {
             g_ncmds = g_nverts = g_xf_nblocks = 0; g_xf_last1 = -1; g_flush_seq++;
+            p2d_batch_done();
             return;
         }
     }
@@ -2264,6 +2318,7 @@ static void gl_flush(void) {
     for (uint32_t i = 0; i < g_ncmds; i++) last_of[g_cmds[i].st.fbo] = (int)i;
     rs.last = last_of; rs.end_frame = g_end_frame;
     cloth_vk_record(cb);              /* before the passes that read its offsets */
+    p2d_record_uploads(cb);
     for (uint32_t i = 0; i < g_ncmds; i++) { rs.idx = (int)i; gl_run(cb, &rs, &g_cmds[i]); }
     vk_end_pass(cb, &rs);
     vkEndCommandBuffer(cb);
@@ -2288,6 +2343,7 @@ static void gl_flush(void) {
     GL_T(4);                         /* record + submit */
     g_gl_flushes++;
     g_gl_ns[0] += g_ncmds;           /* reused as a command counter */
+    p2d_batch_done();
     g_ncmds = g_nverts = g_xf_nblocks = 0;
     g_xf_last1 = -1;
     g_flush_seq++;
@@ -2565,7 +2621,7 @@ GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
         gl_settle_opaque(&st, out, count);
         /* Same state as the previous command: it simply grows. */
         const uint8_t p6m_tag = (uint8_t)(g_p6m_scene_active != 0);
-        if (g_ncmds && !g_cmds[g_ncmds - 1].fixed && g_cmds[g_ncmds - 1].p6m == p6m_tag &&
+        if (g_ncmds && !g_cmds[g_ncmds - 1].fixed && g_cmds[g_ncmds - 1].p6m == p6m_tag && !g_cmds[g_ncmds - 1].p2d &&
             memcmp(&st, &g_cmds[g_ncmds - 1].st, sizeof st) == 0) {
             g_cmds[g_ncmds - 1].count += count;
         } else {
@@ -2574,6 +2630,7 @@ GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
             g_cmds[g_ncmds].count = count;
             g_cmds[g_ncmds].fixed = 0;
             g_cmds[g_ncmds].p6m = p6m_tag;
+            g_cmds[g_ncmds].p2d = 0;
             g_ncmds++;
         }
         g_nverts += count;
