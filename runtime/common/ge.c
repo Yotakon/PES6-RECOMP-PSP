@@ -1628,7 +1628,10 @@ GE_STAGE static void vertex_transform(const vformat *f, const uint8_t *p, const 
          * are a square root and three lights a vertex, and they move to the GPU. */
         o->clipped = 0;
         o->fog = 1.0f;
-        if (g_xf_prim == 2) {
+        if (g_xf_prim == 2 && f->wt == 1) {   /* u8 /128 y de vuelta a u8: son los mismos bytes */
+            memset(o->wt, 0, 8);
+            memcpy(o->wt, p + f->wt_off, (size_t)f->nweights);
+        } else if (g_xf_prim == 2) {
             for (int i = 0; i < 8; i++) {
                 float w = 0.0f;
                 if (i < f->nweights) {
