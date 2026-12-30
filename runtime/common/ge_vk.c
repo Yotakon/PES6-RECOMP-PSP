@@ -1493,12 +1493,26 @@ static int g_gl_timing;                       /* defined with PES6_GL_TIMING bel
 static uint64_t g_gl_ns[6];
 static inline uint64_t gl_now(void);
 
+/* Esperas del hilo del GE para el registro ([waits]): siempre activas, dos relojes por cuadro. */
+static uint64_t g_wait_gpu_ns, g_wait_screen_ns;
+static uint64_t wait_clock(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (uint64_t)t.tv_sec * 1000000000u + (uint64_t)t.tv_nsec;
+}
+void pes6_ge_wait_stats(uint64_t *gpu_ns, uint64_t *screen_ns) {
+    *gpu_ns = __atomic_load_n(&g_wait_gpu_ns, __ATOMIC_RELAXED);
+    *screen_ns = __atomic_load_n(&g_wait_screen_ns, __ATOMIC_RELAXED);
+}
+
 /* The slot's previous frame is over: its pool, vertex space and staging are ours again. */
 static void vk_frame_ready(void) {
     vk_frame *f = &G.fr[G.fidx];
     if (f->ready) return;
     const uint64_t _w = g_gl_timing > 0 ? gl_now() : 0;
+    const uint64_t fence0 = wait_clock();
     vkWaitForFences(G.dev, 1, &f->fence, VK_TRUE, UINT64_MAX);
+    __atomic_fetch_add(&g_wait_gpu_ns, wait_clock() - fence0, __ATOMIC_RELAXED);
     if (_w) g_gl_ns[5] += gl_now() - _w;          /* waiting for the GPU: the frame is GPU-bound */
     if (f->up_open) vk_up_flush();
     vkResetCommandPool(G.dev, f->pool, 0);
@@ -2703,7 +2717,9 @@ static void vk_present_picture(gl_target *t, const uint32_t *rgba, int w, int h,
     vk_frame_ready();
     vk_frame *f = &G.fr[G.fidx];
     uint32_t idx = 0;
+    const uint64_t acquire0 = wait_clock();
     VkResult r = vkAcquireNextImageKHR(G.dev, G.sc, UINT64_MAX, G.acquire, VK_NULL_HANDLE, &idx);
+    __atomic_fetch_add(&g_wait_screen_ns, wait_clock() - acquire0, __ATOMIC_RELAXED);
     if (r == VK_ERROR_OUT_OF_DATE_KHR) { vk_make_swapchain(); return; }
     if (r == VK_ERROR_SURFACE_LOST_KHR) { pes6_vk_set_window(pes6_vk_window); return; }       /* the surface died: a new one */
     if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) return;
@@ -2834,7 +2850,9 @@ void pes6_vk_swap(void) {
     G.fidx = (G.fidx + 1) % VK_NFRAMES;
     VkPresentInfoKHR pi = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR };
     pi.waitSemaphoreCount = 1; pi.pWaitSemaphores = &G.sc_done[idx]; pi.swapchainCount = 1; pi.pSwapchains = &G.sc; pi.pImageIndices = &idx;
+    const uint64_t present0 = wait_clock();
     VkResult r = vkQueuePresentKHR(G.queue, &pi);
+    __atomic_fetch_add(&g_wait_screen_ns, wait_clock() - present0, __ATOMIC_RELAXED);
     if (r < 0 && r != VK_ERROR_OUT_OF_DATE_KHR) fprintf(stderr, "ge_vk: vkQueuePresentKHR devolvio %d\n", (int)r);
     if (r == VK_ERROR_OUT_OF_DATE_KHR) vk_make_swapchain();      /* SUBOPTIMAL stays: with the surface rotated (transform 0x2) it is returned by every present, and remaking the swapchain each frame cost ~half the speed */
 }

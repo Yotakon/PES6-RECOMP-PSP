@@ -121,6 +121,7 @@ void pes6_vk_set_cache(const char *path);
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include <sys/syscall.h>
 #include <dlfcn.h>
 #include <sys/system_properties.h>
 #include <sys/stat.h>
@@ -2180,6 +2181,20 @@ static int egl_init(void) {
 /* Once per guest vblank, on the scheduler's stack: events, picture, swap. */
 /* One picture on its way to the screen: on the GE thread, behind the lists of its frame. */
 static atomic_int g_shows;
+static atomic_int g_ge_core = -1;    /* núcleo del hilo del GE en su última imagen ([waits]) */
+
+static int this_core(void) {
+    unsigned cpu = 0;
+    return syscall(__NR_getcpu, &cpu, NULL, NULL) == 0 ? (int)cpu : -1;
+}
+static int core_mhz(int cpu) {
+    char path[80];
+    snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_cur_freq", cpu);
+    FILE *f = cpu < 0 ? NULL : fopen(path, "r");
+    long khz = 0;
+    if (f) { if (fscanf(f, "%ld", &khz) != 1) khz = 0; fclose(f); }
+    return (int)(khz / 1000);
+}
 
 /* The save list (savemenu.h): the copy the GE thread draws, written only when no picture is queued. */
 static pes6_savemenu g_sm_draw;
@@ -2245,6 +2260,7 @@ static void show_job(uint64_t fb_stride, uint64_t fmt_w_h) {
         drawer_draw();                       /* the Master League's tab (docs/50) */
     }
     capture_notice();
+    atomic_store(&g_ge_core, this_core());
     eglSwapBuffers(g_dpy, g_surf);
     atomic_fetch_sub(&g_shows, 1);
 }
@@ -2434,7 +2450,7 @@ static void on_vblank(void) {
                 if (slow_shown < 12) {
                     slow_shown++;
                     fprintf(stderr, "[slow] %.1f ms: game %.1f, waiting for the GE %.1f, present cpu %.1f, present blocked %.1f, other %.1f, GE thread busy %.1f (scene %u frame %u)\n",
-                            all_wall / 1e6, (double)(all_cpu - show_cpu) / 1e6, ge_wait, show_cpu / 1e6, (double)(show_wall - show_cpu) / 1e6,
+                            all_wall / 1e6, (double)(all_cpu - show_cpu) / 1e6, ge_wait, show_cpu / 1e6, ((double)show_wall - (double)show_cpu) / 1e6,
                             ((double)all_wall - (double)all_cpu - ((double)show_wall - (double)show_cpu)) / 1e6 - ge_wait,
                             (double)(ge_cpu - ge_cpu0) / 1e6, psp_read32(PES6_SCENE_STACK), psp_read32(PES6_SCENE_FRAME));
                 } else slow_dropped++;
@@ -2486,6 +2502,17 @@ static void on_vblank(void) {
                 }
             } else late = 0;
             net_status(fps);
+            static uint64_t gpu0, screen0;
+            uint64_t gpu_ns, screen_ns;
+            pes6_ge_wait_stats(&gpu_ns, &screen_ns);
+            if (in_match() && flips != last_flips) {
+                const double n = (double)(flips - last_flips) * 1e6;
+                const int core = this_core(), ge_core = atomic_load(&g_ge_core);
+                fprintf(stderr, "[waits] ms/frame: gpu %.1f, screen %.1f; game thread cpu%d %d MHz, GE thread cpu%d %d MHz\n",
+                        (double)(gpu_ns - gpu0) / n, (double)(screen_ns - screen0) / n,
+                        core, core_mhz(core), ge_core, core_mhz(ge_core));
+            }
+            gpu0 = gpu_ns; screen0 = screen_ns;
         }
         pes6_prof_tick(in_match());
         if (last.tv_sec)

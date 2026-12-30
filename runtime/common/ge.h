@@ -76,6 +76,8 @@ void pes6_ge_call(void (*fn)(void));
 void pes6_ge_pump(void);
 /* The GE thread's CPU so far, and how long the game has waited for it. */
 void pes6_ge_thread_stats(uint64_t *cpu_ns, uint64_t *wait_ns);
+/* Esperas acumuladas del hilo del GE: a la GPU (fence) y a la pantalla (acquire y present). */
+void pes6_ge_wait_stats(uint64_t *gpu_ns, uint64_t *screen_ns);
 
 /* A texture swap that depends on what the game is drawing at the moment (faces.c: the face of
  * the player being drawn). Asked at every texture bind with the texture's name (its mods/
