@@ -24,6 +24,31 @@ void p6m_view_preset(p6m_view *v, int p) {
     else if (p == 2) { v->yaw = 0; v->pitch = -89; }
     else { v->yaw = 180; v->pitch = 0; }
 }
+static int make_pose(const p6m_model *m, const p6m_view *v, float **out_pos, float **out_nrm, float **out_skin);
+float p6m_view_fit(const p6m_model *m, const p6m_view *v, int w, int h) {
+    float *pos = NULL, *nrm = NULL, *skin = NULL;
+    if (!m || !m->nv || w <= 0 || h <= 0 || !make_pose(m, v, &pos, &nrm, &skin)) return v->dist;   /* as drawn */
+    float c[3] = { 0, 0, 0 }, mn[3] = { 1e30f, 1e30f, 1e30f }, mx[3] = { -1e30f, -1e30f, -1e30f };
+    for (uint32_t i = 0; i < m->nv; i++)
+        for (int k = 0; k < 3; k++) {
+            const float p = pos[3 * i + k];
+            c[k] += p; mn[k] = fminf(mn[k], p); mx[k] = fmaxf(mx[k], p);
+        }
+    float rad = 0;
+    for (int k = 0; k < 3; k++) { c[k] /= m->nv; rad = fmaxf(rad, mx[k] - mn[k]); }
+    const float fl = 1.0f / tanf(55.0f * 3.14159265f / 360.0f), fill = 0.80f;
+    const float yaw = v->yaw * 3.14159265f / 180.0f, pitch = v->pitch * 3.14159265f / 180.0f;
+    float d = 0;
+    for (uint32_t i = 0; i < m->nv; i++) {                 /* as p6m_view_render rotates and projects */
+        const float x = pos[3 * i] - c[0], y = pos[3 * i + 1] - c[1], z = pos[3 * i + 2] - c[2];
+        const float x1 = x * cosf(yaw) + z * sinf(yaw), z1 = -x * sinf(yaw) + z * cosf(yaw);
+        const float y1 = y * cosf(pitch) - z1 * sinf(pitch), z2 = y * sinf(pitch) + z1 * cosf(pitch);
+        d = fmaxf(d, fmaxf(fabsf(y1), fabsf(x1) * h / w) * fl / fill - z2);
+    }
+    free(pos); free(nrm); free(skin);
+    return rad < 1e-5f ? v->dist : d / (rad * 1.6f);
+}
+
 void p6m_view_advance(p6m_view *v, const p6m_model *m, float dt) {
     if (!v->playing || !m || v->anim < 0 || (uint32_t)v->anim >= m->nanims) return;
     float dur = m->anims[v->anim].duration;

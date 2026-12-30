@@ -27,6 +27,8 @@ typedef struct {
 void p6m_view_default(p6m_view *v);
 void p6m_view_reset(p6m_view *v);
 void p6m_view_preset(p6m_view *v, int preset);   /* 0 frente,1 lado,2 arriba,3 atras */
+/* The distance (view->dist) at which the whole model fits a w x h picture at the view's angles. */
+float p6m_view_fit(const p6m_model *m, const p6m_view *v, int w, int h);
 void p6m_view_advance(p6m_view *v, const p6m_model *m, float dt);
 /* Dibuja en px (w*h, formato 0xAABBGGRR). */
 void p6m_view_render(const p6m_model *m, const p6m_view *v, uint32_t *px, int w, int h);
