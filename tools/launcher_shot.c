@@ -46,7 +46,25 @@ int main(int argc, char **argv) {
     int sw = 480, sh = 272, w, h;
     if (getenv("SCREEN")) sscanf(getenv("SCREEN"), "%dx%d", &sw, &sh);
     pes6_launcher_scale_for(sw, sh);
+    if (getenv("UPD")) pes6_launcher_set_update(&l, "Nueva beta", "- Prueba");
+    /* TAPS="x,y x,y": toques en unidades del lienzo (272 de alto), uno detras de otro. */
+    pes6_launcher_image_size(1, &w, &h);
+    for (const char *t = getenv("TAPS"); t && *t; ) {
+        float x, y; int used = 0;
+        if (sscanf(t, "%f,%f %n", &x, &y, &used) < 2) break;
+        t += used;
+        const int r = pes6_launcher_update(&l, 0, 1, x / w, y / h);
+        fprintf(stderr, "tap %g,%g -> %d page=%d cat=%d sel=%d hub=%d notice=%d channel=%d\n", x, y, r, l.page, l.cat, l.sel, l.hub_sel, l.notice, s.channel);
+    }
     pes6_launcher_image_size(k, &w, &h);
+    /* PAD="u d l r x": el mando, una pulsacion por letra. */
+    for (const char *p = getenv("PAD"); p && *p; p++) {
+        const uint32_t b = *p == 'u' ? 0x10 : *p == 'r' ? 0x20 : *p == 'd' ? 0x40 : *p == 'l' ? 0x80 : *p == 'x' ? 0x4000 : 0;
+        if (!b) continue;
+        pes6_launcher_update(&l, b, 0, 0, 0);
+        pes6_launcher_update(&l, 0, 0, 0, 0);
+        fprintf(stderr, "%c -> page=%d cat=%d hub=%d\n", *p, l.page, l.cat, l.hub_sel);
+    }
     uint32_t *px = calloc((size_t)w * h, 4);
     pes6_launcher_draw(&l, px, k);
     FILE *f = fopen(out, "wb");

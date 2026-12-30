@@ -11,6 +11,7 @@
 #include "assetconv.h"
 #include "boots_import.h"
 #include "launcher.h"
+#include "launcher_icons.h"
 #include "flow_icons.h"
 #include "lang.h"
 #include "patch.h"
@@ -2017,41 +2018,23 @@ static const char *cat_info(int c) {
     }
 }
 
-/* Small line icons, 14 units across, centred on (cx, cy). */
-static void cat_icon(uint32_t *px, int c, float cx, float cy, uint32_t col) {
-    switch (c) {
-    case CAT_GFX:                                              /* a cube */
-        stroke(px, cx, cy - 6.5f, cx + 6, cy - 3, 1.1f, col, 1);  stroke(px, cx + 6, cy - 3, cx + 6, cy + 3.5f, 1.1f, col, 1);
-        stroke(px, cx + 6, cy + 3.5f, cx, cy + 7, 1.1f, col, 1);  stroke(px, cx, cy + 7, cx - 6, cy + 3.5f, 1.1f, col, 1);
-        stroke(px, cx - 6, cy + 3.5f, cx - 6, cy - 3, 1.1f, col, 1); stroke(px, cx - 6, cy - 3, cx, cy - 6.5f, 1.1f, col, 1);
-        stroke(px, cx - 6, cy - 3, cx, cy + 0.5f, 1.0f, col, 1);  stroke(px, cx + 6, cy - 3, cx, cy + 0.5f, 1.0f, col, 1);
-        stroke(px, cx, cy + 0.5f, cx, cy + 7, 1.0f, col, 1);
-        break;
-    case CAT_CTL:                                              /* a gamepad */
-        rrect(px, cx - 7, cy - 4, 14, 8.5f, 4, 1.1f, col, 1);
-        rrect(px, cx - 4.6f, cy - 0.5f, 3.6f, 1, 0.4f, 0, col, 1); rrect(px, cx - 3.3f, cy - 1.8f, 1, 3.6f, 0.4f, 0, col, 1);
-        disc(px, cx + 3, cy - 1.5f, 0.9f, 0, col, 1); disc(px, cx + 5, cy + 0.5f, 0.9f, 0, col, 1);
-        break;
-    case CAT_AUD:                                              /* a speaker */
-        rrect(px, cx - 6.5f, cy - 2.2f, 3.5f, 4.4f, 0.6f, 0, col, 1);
-        stroke(px, cx - 3, cy - 2.2f, cx + 0.5f, cy - 5.5f, 1.1f, col, 1); stroke(px, cx + 0.5f, cy - 5.5f, cx + 0.5f, cy + 5.5f, 1.1f, col, 1);
-        stroke(px, cx + 0.5f, cy + 5.5f, cx - 3, cy + 2.2f, 1.1f, col, 1);
-        for (float a = -0.9f; a <= 0.9f; a += 0.15f) disc(px, cx + 1 + 4.5f * cosf(a), cy + 4.5f * sinf(a), 0.6f, 0, col, 1);
-        break;
-    default:                                                   /* a gear */
-        disc(px, cx, cy, 4.2f, 2.5f, col, 1);
-        for (int i = 0; i < 8; i++) {
-            const float a = (float)i * 0.7854f;
-            stroke(px, cx + 4.2f * cosf(a), cy + 4.2f * sinf(a), cx + 6.4f * cosf(a), cy + 6.4f * sinf(a), 1.4f, col, 1);
-        }
-        break;
+/* A filled icon (128x128 coverage mask, launcher_icons.h) tinted, `sz` units square. */
+static void icon_blit(uint32_t *px, const unsigned char *a, float x, float y, float sz, uint32_t col) {
+    const int x0 = (int)((x + OX) * K), y0 = (int)((y + OY) * K), n = (int)(sz * K);
+    for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) {
+        if (x0 + i < 0 || y0 + j < 0 || x0 + i >= BW || y0 + j >= BH) continue;
+        int sum = 0;
+        for (int v = 0; v < 2; v++) for (int u = 0; u < 2; u++)
+            sum += a[(int)((j + 0.25f + 0.5f * v) * 128 / n) * 128 + (int)((i + 0.25f + 0.5f * u) * 128 / n)];
+        const float al = sum / 1020.0f;
+        uint32_t *d = &px[(y0 + j) * BW + x0 + i];
+        const int r = (int)((col & 255) * al + (*d & 255) * (1 - al)), g = (int)(((col >> 8) & 255) * al + ((*d >> 8) & 255) * (1 - al)),
+                  b = (int)(((col >> 16) & 255) * al + ((*d >> 16) & 255) * (1 - al));
+        *d = RAW(r, g, b);
     }
 }
-
-static void update_icon(uint32_t *px, float cx, float cy, uint32_t col) {      /* an arrow up */
-    stroke(px, cx, cy - 5.5f, cx, cy + 5.5f, 1.1f, col, 1);
-    stroke(px, cx, cy - 5.5f, cx - 4.5f, cy - 1, 1.1f, col, 1);
-    stroke(px, cx, cy - 5.5f, cx + 4.5f, cy - 1, 1.1f, col, 1);
+static const unsigned char *cat_icon(int c) {
+    return c == CAT_GFX ? IC_GFX : c == CAT_CTL ? IC_CTL : c == CAT_AUD ? IC_AUD : IC_DATA;
 }
 
 static void gold_bar(uint32_t *px, float x, float y, float w, float h, int focus) {
@@ -2131,117 +2114,138 @@ static void header(uint32_t *px, const char *title) {
     text_draw(px, HUB_X, 38, title, &PAGE, RAW(255, 248, 232), RAW(236, 222, 190), 0);
 }
 
-/* The connected controller, top right, in the menu's gold and the size of its key hints.
- * "-": one that was used but gave no name. */
-static void pad_badge(uint32_t *px, const pes6_launcher *l) {
-    if (!l->pad_name[0]) return;
-    char pad[96];
-    if (!strcmp(l->pad_name, "-")) snprintf(pad, sizeof pad, "%s", L("Controller", "Mando"));
-    else snprintf(pad, sizeof pad, L("Controller: %s", "Mando: %s"), l->pad_name);
-    for (size_t n = strlen(pad); n > 8 && text_width(pad, &HELP) > 260; ) {     /* a long name is cut */
-        do pad[--n] = 0; while (n && ((unsigned char)pad[n] & 0xC0) == 0x80);
-    }
-    const float w = text_width(pad, &HELP), right = HUB_X + 428;
-    at(2 * EX, 0);
-    disc(px, right - w - 8, 16.5f, 2.5f, 0, GOLD_TXT, 1);
-    text_draw(px, right - w, 13, pad, &HELP, GOLD_TXT, GOLD_TXT, 0);
+/* ---- the hub: a grid of tiles against the left edge, Update on the right --------------------- */
+
+/* The tile of an entry (hub_sel) in units from the top left of the centred 272-high area; 0 if absent. */
+static int hub_tile(const pes6_launcher *l, int e, float *x, float *y, float *w) {
+    *w = 72; *x = 24; *y = 87;
+    if (e == CAT_N) { *y = 44; *w = 150; return 1; }
+    if (e == CAT_N + 1) return l->online;
+    if (e == CAT_GFX) { *x = 102; return 1; }
+    if (e == CAT_CTL) { *y = 130; return 1; }
+    if (e == CAT_AUD) { *x = 102; *y = 130; return 1; }
+    if (e == CAT_SYS) { *y = 173; return 1; }
+    if (e == HUB_ABT) { *x = 102; *y = 173; return 1; }
+    if (e == HUB_UPD) { *x = 318 + 2 * EX; *y = 173; *w = 138; return l->android; }
+    return 0;
 }
 
 static void hub_draw(const pes6_launcher *l, uint32_t *px) {
-    header(px, L("Settings", "Configuración"));
-    pad_badge(px, l);
-    at(0.5f * EX, EY);                                   /* the options lean out towards the sides */
-    for (int i = 0; i < CAT_N; i++) {
-        const float y = HUB_Y0 + i * HUB_DY;
-        const int focus = l->hub_sel == i;
-        gold_bar(px, HUB_X, y, HUB_W, HUB_H, focus);
+    header(px, "");
+    at(0, EY);
+    for (int e = 0; e <= HUB_ABT; e++) {
+        float x, y, w;
+        if (e == HUB_UPD || !hub_tile(l, e, &x, &y, &w)) continue;
+        const int focus = l->hub_sel == e;
         const uint32_t ink = focus ? GOLD_INK : RAW(240, 215, 50);
-        cat_icon(px, i, HUB_X + 15, y + HUB_H / 2.0f, ink);
-        text_marquee(px, HUB_X + 30, y + (HUB_H - LABEL.cap) / 2, HUB_W - 36, cat_name(i), &LABEL, ink);
+        const unsigned char *ic = e == CAT_N ? IC_PLAY : e == CAT_N + 1 ? IC_ONLINE : e == HUB_ABT ? IC_ABT : cat_icon(e);
+        const char *name = e == CAT_N ? L("Play", "Jugar") : e == CAT_N + 1 ? "Online" : e == HUB_ABT ? L("About", "Acerca de") : cat_name(e);
+        gold_bar(px, x, y, w, 40, focus);
+        if (e == CAT_N) {
+            const float all = 26 + text_width(name, &PLAY), x0 = x + (w - all) / 2;
+            icon_blit(px, ic, x0, y + 10, 20, ink);
+            text_draw(px, x0 + 26, y + (40 - PLAY.cap) / 2, name, &PLAY, ink, ink, 0);
+        } else {
+            icon_blit(px, ic, x + w / 2 - 9, y + 4, 18, ink);
+            const float tw = fminf(text_width(name, &LABEL), w - 6);
+            text_marquee(px, x + (w - tw) / 2, y + 25, tw, name, &LABEL, ink);
+        }
     }
-    if (l->android) {
-        const float y = HUB_Y0 + CAT_N * HUB_DY;
-        const int focus = l->hub_sel == HUB_UPD;
-        gold_bar(px, HUB_X, y, HUB_W, HUB_H, focus);
-        const uint32_t ink = focus ? GOLD_INK : RAW(240, 215, 50);
-        update_icon(px, HUB_X + 15, y + HUB_H / 2.0f, ink);
-        text_marquee(px, HUB_X + 30, y + (HUB_H - LABEL.cap) / 2, HUB_W - 36, L("Update", "Actualizar"), &LABEL, ink);
-        const float ay = HUB_Y0 + (CAT_N + 1) * HUB_DY;
-        const int afocus = l->hub_sel == HUB_ABT;
-        gold_bar(px, HUB_X, ay, HUB_W, HUB_H, afocus);
-        const uint32_t aink = afocus ? GOLD_INK : RAW(240, 215, 50);
-        disc(px, HUB_X + 15, ay + HUB_H / 2.0f, 5.5f, 4.4f, aink, 1);
-        rrect(px, HUB_X + 14.4f, ay + HUB_H / 2.0f - 0.5f, 1.2f, 3.6f, 0.4f, 0, aink, 1);
-        disc(px, HUB_X + 15, ay + HUB_H / 2.0f - 2.6f, 0.7f, 0, aink, 1);
-        text_marquee(px, HUB_X + 30, ay + (HUB_H - LABEL.cap) / 2, HUB_W - 36, L("About", "Acerca de"), &LABEL, aink);
+    float x, y, w;
+    if (hub_tile(l, HUB_UPD, &x, &y, &w)) {            /* gold, with a still glow, when there is one */
+        const int up = l->upd, focus = l->hub_sel == HUB_UPD;
+        if (up) for (int i = 6; i >= 1; i--) rrect(px, x - i, y - i, w + 2 * i, 40 + 2 * i, 5 + i, 0, RAW(250, 215, 40), 0.07f);
+        gold_bar(px, x, y, w, 40, up);
+        if (focus) rrect(px, x - 3, y - 3, w + 6, 46, 7, 1.4f, RAW(255, 250, 200), 1);
+        const uint32_t ink = up ? GOLD_INK : focus ? GOLD_TXT : RAW(170, 156, 80);
+        icon_blit(px, IC_UPD, x + 9, y + 9, 22, ink);
+        const char *a = up ? L("Update", "Actualización") : L("Check for", "Buscar");
+        const char *b = up ? L("available", "disponible") : L("updates", "actualización");
+        text_draw(px, x + 37, y + 10, a, &LABEL, ink, ink, 0);
+        text_draw(px, x + 37, y + 24, b, &HELP, ink, ink, 0);
     }
-    /* JUGAR, right, over what would be the artwork. */
-    at(1.5f * EX, EY);
-    const int pf = l->hub_sel == CAT_N;
-    gold_bar(px, HUB_PLAY_X, HUB_PLAY_Y, HUB_PLAY_W, HUB_PLAY_H, pf);
-    const char *play = L("Play", "Jugar");
-    const uint32_t ink = pf ? GOLD_INK : RAW(250, 230, 40);
-    text_draw(px, HUB_PLAY_X + (HUB_PLAY_W - text_width(play, &PLAY)) / 2, HUB_PLAY_Y + (HUB_PLAY_H - PLAY.cap) / 2, play, &PLAY, ink, ink, 0);
-    if (l->online) {
-        const int of = l->hub_sel == CAT_N + 1;
-        gold_bar(px, HUB_PLAY_X, HUB_ONL_Y, HUB_PLAY_W, HUB_PLAY_H, of);
-        const uint32_t oink = of ? GOLD_INK : RAW(250, 230, 40);
-        text_draw(px, HUB_PLAY_X + (HUB_PLAY_W - text_width("Online", &PLAY)) / 2, HUB_ONL_Y + (HUB_PLAY_H - PLAY.cap) / 2, "Online", &PLAY, oink, oink, 0);
-    }
-    info_bar(px, l->hub_sel < CAT_N ? cat_info(l->hub_sel) : l->hub_sel == HUB_UPD ? L("Look for a newer version of the app and download it.", "Busca una versión nueva de la app y la descarga.") : l->hub_sel == HUB_ABT ? L("The project, its author and those it stands on.", "El proyecto, su autor y aquellos sobre los que se apoya.") : l->hub_sel == CAT_N + 1 ? L("Rooms and matches with other players.", "Salas y partidos con otros jugadores.") : L("Start the game.", "Iniciar el juego."));
-    hints(px, L("\x05\x06 Select", "\x05\x06 Seleccionar"), L("\x04 Confirm", "\x04 Confirmar"), NULL);
+    const int s = l->hub_sel;
+    info_bar(px, s < CAT_N ? cat_info(s) : s == HUB_UPD ? (l->upd ? L("There is a newer version. Press to download it.", "Hay una versión nueva. Púlsalo para descargarla.") : L("Look for a newer version of the app and download it.", "Busca una versión nueva de la app y la descarga.")) : s == HUB_ABT ? L("The project, its author and those it stands on.", "El proyecto, su autor y aquellos sobre los que se apoya.") : s == CAT_N + 1 ? L("Rooms and matches with other players.", "Salas y partidos con otros jugadores.") : L("Start the game.", "Iniciar el juego."));
+    hints(px, L("\x05\x06\x07\x08 Select", "\x05\x06\x07\x08 Seleccionar"), L("\x04 Confirm", "\x04 Confirmar"), NULL);
 }
 
+/* A category is a window over the hub. */
+#define WIN_X     52
+#define WIN_Y     18
+#define WIN_W     376
+#define WIN_H     236
+#define WIN_ROW0  54
+#define WIN_CTL_X 222                    /* where a row's control starts */
+#define WIN_R     (WIN_X + WIN_W - 12)   /* and ends */
+#define WIN_BAR_W 140
+#define WIN_BACK_X 190
+#define WIN_BACK_Y 231
+#define WIN_BACK_W 100
+#define WIN_BACK_H 18
+
+static int is_level(int kind) { return kind == ROW_VOL || kind == ROW_VOLMUS || kind == ROW_VOLAMB; }
+
 static void cat_draw(const pes6_launcher *l, uint32_t *px) {
-    header(px, cat_name(l->cat - 1));
-    pad_badge(px, l);
-    at(0.5f * EX, EY);
+    hub_draw(l, px);
+    at(0, 0);
+    rrect(px, 0, 0, CW, CH, 0, 0, RAW(0, 0, 0), 0.74f);
+    at(EX, EY);
+    rrect2(px, WIN_X, WIN_Y, WIN_W, WIN_H, 10, 0, RAW(26, 25, 22), RAW(12, 12, 11), 0.98f);
+    rrect(px, WIN_X, WIN_Y, WIN_W, WIN_H, 10, 0.8f, RAW(210, 180, 35), 0.8f);
+    icon_blit(px, cat_icon(l->cat - 1), WIN_X + 16, WIN_Y + 8, 18, GOLD_TXT);
+    text_draw(px, WIN_X + 40, WIN_Y + 12, cat_name(l->cat - 1), &PLAY, RAW(255, 248, 232), RAW(236, 222, 190), 0);
+    rrect(px, WIN_X + 16, WIN_Y + 31, WIN_W - 32, 1.2f, 0, 0, RAW(240, 215, 45), 1);
     int kind[ROW_KINDS];
     const int nrows = rows(l, kind);
     if (!nrows)
-        text_draw(px, HUB_X + 8, HUB_Y0 + 8, L("Nothing to change here on this device.", "Aquí no hay nada que cambiar en este dispositivo."),
-                  &LABEL, RAW(240, 215, 50), RAW(240, 215, 50), 0);
+        text_draw(px, WIN_X + 16, WIN_ROW0 + 8, L("Nothing to change here on this device.", "Aquí no hay nada que cambiar en este dispositivo."),
+                  &LABEL, GOLD_TXT, GOLD_TXT, 0);
     for (int i = 0; i < nrows; i++) {
-        const float y = HUB_Y0 + i * CAT_DY, cy = y + 12;
+        const float y = WIN_ROW0 + i * CAT_DY, cy = y + 12;
         const int focus = i == l->sel;
-        gold_bar(px, HUB_X, y, 428 + EX, CAT_DY - 2, focus);
-        const uint32_t ink = focus ? GOLD_INK : RAW(240, 215, 50);
-        const float label_w = VALUE_R + EX + 12 - VALUE_W - (HUB_X + 14) - 8;
-        text_marquee(px, HUB_X + 14, cy - LABEL.cap / 2, label_w, row_label(l, kind[i]), &LABEL, ink);
+        if (focus) {
+            rrect(px, WIN_X + 8, y, WIN_W - 16, CAT_DY - 2, 4, 0, RAW(240, 215, 45), 0.14f);
+            rrect(px, WIN_X + 8, y, WIN_W - 16, CAT_DY - 2, 4, 0.7f, RAW(240, 215, 45), 0.7f);
+        }
+        text_marquee(px, WIN_X + 16, cy - LABEL.cap / 2, WIN_CTL_X - WIN_X - 24, row_label(l, kind[i]), &LABEL, GOLD_TXT);
         const char *names[8];
         int current = 0;
         const int n = row_choices(l, kind[i], names, &current);
         if (n <= 0) continue;
         const char *v = names[current < n ? current : 0];
-        const float vx0 = VALUE_R + EX + 12 - VALUE_W, vw = text_width(v, &VALUE);
         if (is_button(kind[i])) {
-            const float w = fminf(text_width(v, &VALUE), VALUE_W - 10);
-            text_marquee(px, VALUE_R + EX + 12 - w - 10, cy - VALUE.cap / 2, w, v, &VALUE, ink);
-            continue;
-        }
-        const int level = kind[i] == ROW_VOL || kind[i] == ROW_VOLMUS || kind[i] == ROW_VOLAMB;
-        if (level) {
-            /* The percentage above and a bar under it: a finger on the bar sets the value (drag). */
+            const float tw = fminf(text_width(v, &VALUE), WIN_R - WIN_CTL_X);
+            text_marquee(px, WIN_R - tw, cy - VALUE.cap / 2, tw, v, &VALUE, GOLD_TXT);
+        } else if (is_level(kind[i])) {
             const int *pv = volume_of(l->s, kind[i]);
-            const int max = 100;
-            const float bx = vx0 + 8, bw = (float)VALUE_W - 16, bh = 7, by = cy - bh / 2;
-            text_draw(px, vx0 - vw - 4, cy - VALUE.cap / 2, v, &VALUE, ink, ink, 0);
-            rrect(px, bx, by, bw, bh, bh / 2, 0, RAW(40, 38, 28), 1);
-            const float f = (float)(*pv > max ? max : *pv) / (float)max;
-            if (f > 0.01f) rrect(px, bx, by, bw * f, bh, bh / 2, 0, GOLD_HI, 1);
-            rrect(px, bx, by, bw, bh, bh / 2, 0.8f, GOLD_LO, 1);
-            disc(px, bx + bw * f, by + bh / 2, 5, 0, focus ? GOLD_INK : CREAM, 1);
-            continue;
+            const float f = (float)(*pv > 100 ? 100 : *pv) / 100.0f, by = cy - 3.5f;
+            rrect(px, WIN_CTL_X, by, WIN_BAR_W, 7, 3.5f, 0, RAW(40, 38, 28), 1);
+            if (f > 0.01f) rrect(px, WIN_CTL_X, by, WIN_BAR_W * f, 7, 3.5f, 0, GOLD_HI, 1);
+            rrect(px, WIN_CTL_X, by, WIN_BAR_W, 7, 3.5f, 0.8f, GOLD_LO, 1);
+            disc(px, WIN_CTL_X + WIN_BAR_W * f, cy, 5, 0, CREAM, 1);
+            text_draw(px, WIN_R - text_width(v, &VALUE), cy - VALUE.cap / 2, v, &VALUE, GOLD_TXT, GOLD_TXT, 0);
+        } else if (n <= 3) {                                /* every choice in sight */
+            const float cw = (WIN_R - WIN_CTL_X - (n - 1) * 4) / (float)n;
+            for (int k = 0; k < n; k++) {
+                const float x = WIN_CTL_X + k * (cw + 4);
+                gold_bar(px, x, y + 3, cw, 18, k == current);
+                const uint32_t ink = k == current ? GOLD_INK : GOLD_TXT;
+                const float tw = fminf(text_width(names[k], &VALUE), cw - 1);
+                text_marquee(px, x + (cw - tw) / 2, cy - VALUE.cap / 2, tw, names[k], &VALUE, ink);
+            }
+        } else {
+            const float box = WIN_R - WIN_CTL_X - 24, tw = fminf(text_width(v, &VALUE), box);
+            text_marquee(px, WIN_CTL_X + 12 + (box - tw) / 2, cy - VALUE.cap / 2, tw, v, &VALUE, GOLD_TXT);
+            chevron(px, WIN_CTL_X + 4, cy, 5, 0, GOLD_TXT, 1);
+            chevron(px, WIN_R - 4, cy, 5, 1, GOLD_TXT, 1);
         }
-        const float box = VALUE_W - 24, shown = fminf(vw, box);
-        text_marquee(px, vx0 + (VALUE_W - shown) / 2, cy - VALUE.cap / 2, shown, v, &VALUE, ink);
-        chevron(px, vx0 + 4, cy, 5, 0, ink, 1);
-        chevron(px, VALUE_R + EX + 12 - 4, cy, 5, 1, ink, 1);
     }
-    /* Back, top left over the rule. */
-    info_bar(px, nrows && l->sel < nrows ? (row_help(l, kind[l->sel])[0] ? row_help(l, kind[l->sel]) : cat_info(l->cat - 1))
-                                        : cat_info(l->cat - 1));
-    hints(px, L("\x05\x06 Select", "\x05\x06 Seleccionar"), L("\x07\x08 Change", "\x07\x08 Cambiar"), L("\x03 Back", "\x03 Atrás"));
+    const char *help = nrows && l->sel < nrows && row_help(l, kind[l->sel])[0] ? row_help(l, kind[l->sel]) : cat_info(l->cat - 1);
+    text_marquee(px, WIN_X + 16, 217, WIN_W - 32, help, &HELP, RAW(250, 240, 190));
+    gold_bar(px, WIN_BACK_X, WIN_BACK_Y, WIN_BACK_W, WIN_BACK_H, 0);
+    const char *back = L("\x03 Back", "\x03 Atrás");
+    text_draw(px, WIN_BACK_X + (WIN_BACK_W - text_width(back, &VALUE)) / 2, WIN_BACK_Y + (WIN_BACK_H - VALUE.cap) / 2, back,
+              &VALUE, GOLD_TXT, GOLD_TXT, 0);
 }
 
 static int play_now(pes6_launcher *l) {
@@ -2293,7 +2297,6 @@ static void about_open(pes6_launcher *l) { l->page = 5; l->scroll = 0; }
 
 static void about_draw(const pes6_launcher *l, uint32_t *px) {
     header(px, L("About", "Acerca de"));
-    pad_badge(px, l);
     at(0.5f * EX, EY);
     char first[64];
     snprintf(first, sizeof first, "PES6 Recomp %s", PES6_APP_VERSION);
@@ -2334,6 +2337,12 @@ static int about_update(pes6_launcher *l, uint32_t pressed, int tap, float x, fl
     return -1;
 }
 
+void pes6_launcher_set_update(pes6_launcher *l, const char *title, const char *notes) {
+    l->upd = title != NULL;
+    snprintf(l->upd_title, sizeof l->upd_title, "%s", title ? title : "");
+    snprintf(l->upd_notes, sizeof l->upd_notes, "%s", notes ? notes : "");
+}
+
 /* Actualizar looks at the chosen channel's releases; the first time it asks which one. */
 static int channel_ask(pes6_launcher *l) {
     if (l->s->channel == CHANNEL_STABLE) return PES6_LAUNCHER_CHECK_STABLE;
@@ -2344,37 +2353,45 @@ static int channel_ask(pes6_launcher *l) {
     return -1;
 }
 
+static int hub_act(pes6_launcher *l, int e) {
+    l->hub_sel = e;
+    if (e == HUB_UPD) {
+        if (!l->upd) return channel_ask(l);
+        pes6_launcher_notice(l, NOTICE_DOWNLOAD, l->upd_title, l->upd_notes);
+        return -1;
+    }
+    if (e == HUB_ABT) { about_open(l); return -1; }
+    if (e == CAT_N) return play_now(l);
+    if (e == CAT_N + 1) return online_open(l);
+    l->cat = e + 1;
+    l->sel = 0;
+    return -1;
+}
+
 static int hub_update(pes6_launcher *l, uint32_t pressed, int tap, float x, float y) {
-    if (tap) {
-        y -= EY;
-        const float xm = x - 0.5f * EX;
-        x -= 1.5f * EX;
-        if (inside(x, y, HUB_PLAY_X, HUB_PLAY_Y, HUB_PLAY_W, HUB_PLAY_H, 6)) { l->hub_sel = CAT_N; return play_now(l); }
-        if (l->online && inside(x, y, HUB_PLAY_X, HUB_ONL_Y, HUB_PLAY_W, HUB_PLAY_H, 6)) { l->hub_sel = CAT_N + 1; return online_open(l); }
-        for (int i = 0; i < CAT_N; i++)
-            if (inside(xm, y, HUB_X, HUB_Y0 + i * HUB_DY, HUB_W, HUB_DY, 0)) { l->hub_sel = i; l->cat = i + 1; l->sel = 0; return -1; }
-        if (l->android && inside(xm, y, HUB_X, HUB_Y0 + CAT_N * HUB_DY, HUB_W, HUB_DY, 0)) { l->hub_sel = HUB_UPD; return channel_ask(l); }
-        if (l->android && inside(xm, y, HUB_X, HUB_Y0 + (CAT_N + 1) * HUB_DY, HUB_W, HUB_DY, 0)) { l->hub_sel = HUB_ABT; about_open(l); return -1; }
-    }
-    /* Up and down go as the buttons are seen: the list, then Play and Online. */
-    int order[CAT_N + 4], n = 0, at_i = 0;
-    for (int i = 0; i < CAT_N; i++) order[n++] = i;
-    if (l->android) { order[n++] = HUB_UPD; order[n++] = HUB_ABT; }
-    for (int i = CAT_N; i < HUB_N(l); i++) order[n++] = i;
-    for (int i = 0; i < n; i++) if (order[i] == l->hub_sel) at_i = i;
-    if (pressed & BTN_UP)    l->hub_sel = order[at_i = (at_i + n - 1) % n];
-    if (pressed & BTN_DOWN)  l->hub_sel = order[at_i = (at_i + 1) % n];
-    const int in_list = l->hub_sel < CAT_N || l->hub_sel == HUB_UPD || l->hub_sel == HUB_ABT;
-    if ((pressed & BTN_RIGHT) && in_list) l->hub_sel = CAT_N;
-    if ((pressed & BTN_LEFT) && !in_list) l->hub_sel = 0;
-    if (pressed & BTN_CROSS) {
-        if (l->hub_sel == HUB_UPD) return channel_ask(l);
-        if (l->hub_sel == HUB_ABT) { about_open(l); return -1; }
-        if (l->hub_sel == CAT_N) return play_now(l);
-        if (l->hub_sel == CAT_N + 1) return online_open(l);
-        l->cat = l->hub_sel + 1;
-        l->sel = 0;
-    }
+    if (tap)
+        for (int e = 0; e <= HUB_ABT; e++) {
+            float tx, ty, w;
+            if (hub_tile(l, e, &tx, &ty, &w) && inside(x, y - EY, tx, ty, w, 40, 1.5f)) return hub_act(l, e);
+        }
+    /* The pad goes through the grid as it is seen. */
+    static const int GRID[4][3] = { { CAT_N, -1, -1 }, { CAT_N + 1, CAT_GFX, -1 }, { CAT_CTL, CAT_AUD, -1 }, { CAT_SYS, HUB_ABT, HUB_UPD } };
+    int g[4][3], n[4] = { 0, 0, 0, 0 }, r = 0, c = 0;
+    for (int j = 0; j < 4; j++)
+        for (int i = 0; i < 3; i++) {
+            float tx, ty, w;
+            if (GRID[j][i] >= 0 && hub_tile(l, GRID[j][i], &tx, &ty, &w)) {
+                if (GRID[j][i] == l->hub_sel) { r = j; c = n[j]; }
+                g[j][n[j]++] = GRID[j][i];
+            }
+        }
+    if (pressed & BTN_UP)    r = (r + 3) % 4;
+    if (pressed & BTN_DOWN)  r = (r + 1) % 4;
+    if (c >= n[r]) c = n[r] - 1;
+    if (pressed & BTN_LEFT)  c = (c + n[r] - 1) % n[r];
+    if (pressed & BTN_RIGHT) c = (c + 1) % n[r];
+    if (pressed & (BTN_UP | BTN_DOWN | BTN_LEFT | BTN_RIGHT)) l->hub_sel = g[r][c];
+    if (pressed & BTN_CROSS) return hub_act(l, l->hub_sel);
     return -1;
 }
 
@@ -2401,35 +2418,36 @@ static int cat_update(pes6_launcher *l, uint32_t pressed, int tap, float x, floa
     int kind[ROW_KINDS];
     const int nrows = rows(l, kind);
     if (tap) {
-        if (y < 60 && x < HUB_X + 170) { l->cat = 0; l->pconfirm = 0; l->pmsg[0] = 0; return -1; }                       /* the title: back */
+        x -= EX;
         y -= EY;
-        x -= 0.5f * EX;
+        if (!inside(x, y, WIN_X, WIN_Y, WIN_W, WIN_H, 0) || inside(x, y, WIN_BACK_X, WIN_BACK_Y, WIN_BACK_W, WIN_BACK_H, 4)) {
+            l->cat = 0; l->pconfirm = 0; l->pmsg[0] = 0; return -1;                  /* Back, or outside the window */
+        }
         for (int i = 0; i < nrows; i++) {
-            if (!inside(x, y, HUB_X, HUB_Y0 + i * CAT_DY, 428 + EX, CAT_DY - 2, 0)) continue;
+            if (!inside(x, y, WIN_X + 8, WIN_ROW0 + i * CAT_DY, WIN_W - 16, CAT_DY - 2, 0)) continue;
             l->drag_row = 0;
             if (l->sel != i) { l->pconfirm = 0; l->pmsg[0] = 0; }
             l->sel = i;
             if (is_button(kind[i])) return row_act(l, kind[i]);
-            /* "<" and what is a little left of it go back; ">" and the value's right half go on. On
-             * a volume the rest of the row only takes the focus, so a touch there changes nothing. */
-            const float vx0 = VALUE_R + EX + 12 - VALUE_W, mid = vx0 + VALUE_W / 2;
-            const int level = kind[i] == ROW_VOL || kind[i] == ROW_VOLMUS || kind[i] == ROW_VOLAMB;
-            l->drag_row = 0;
-            if (level) {
-                const float bx = vx0 + 8, bw = (float)VALUE_W - 16;
-                if (x >= bx && x <= bx + bw) {                 /* the bar: to that position, and drag */
-                    int *v = volume_of(l->s, kind[i]);
-                    const int max = 100;
-                    const float f = (x - bx) / bw;
-                    *v = (int)((f < 0 ? 0 : f > 1 ? 1 : f) * max + 0.5f);
+            const char *names[8];
+            int current = 0;
+            const int n = row_choices(l, kind[i], names, &current);
+            if (is_level(kind[i])) {
+                if (x >= WIN_CTL_X - 6 && x <= WIN_CTL_X + WIN_BAR_W + 6) {    /* the bar: to there, and drag */
+                    const float f = (x - WIN_CTL_X) / WIN_BAR_W;
+                    *volume_of(l->s, kind[i]) = (int)((f < 0 ? 0 : f > 1 ? 1 : f) * 100 + 0.5f);
                     l->drag_row = kind[i];
-                    return -1;
                 }
-                if (x < vx0 - 30) return -1;                   /* the rest of the row only focuses */
+            } else if (n > 0 && n <= 3) {
+                const float cw = (WIN_R - WIN_CTL_X - (n - 1) * 4) / (float)n;
+                for (int k = 0; k < n; k++)
+                    if (x >= WIN_CTL_X + k * (cw + 4) - 3 && x < WIN_CTL_X + k * (cw + 4) + cw + 3) row_set(l, kind[i], k);
+            } else if (x >= WIN_CTL_X - 20) {
+                row_step(l, kind[i], x < (WIN_CTL_X + WIN_R) / 2 ? -1 : 1);
             }
-            row_step(l, kind[i], x >= vx0 - 30 && x < mid ? -1 : 1);
             return -1;
         }
+        return -1;
     }
     if (pressed & (BTN_CIRCLE | BTN_UP | BTN_DOWN)) { l->pconfirm = 0; l->pmsg[0] = 0; }
     if (pressed & BTN_CIRCLE) { l->cat = 0; return -1; }
@@ -2454,11 +2472,10 @@ void pes6_launcher_press(pes6_launcher *l, float tx, float ty) {
     if (l->notice || l->page || !l->cat) return;
     int kind[ROW_KINDS];
     const int nrows = rows(l, kind);
-    const float x = tx * CW - 0.5f * EX, y = ty * CH - EY;
-    const float bx = VALUE_R + EX + 12 - VALUE_W + 8, bw = (float)VALUE_W - 16;
+    const float x = tx * CW - EX, y = ty * CH - EY;
     for (int i = 0; i < nrows; i++) {
-        if (kind[i] != ROW_VOL && kind[i] != ROW_VOLMUS && kind[i] != ROW_VOLAMB) continue;
-        if (!inside(x, y, bx - 8, HUB_Y0 + i * CAT_DY, bw + 16, CAT_DY - 2, 0)) continue;
+        if (!is_level(kind[i])) continue;
+        if (!inside(x, y, WIN_CTL_X - 8, WIN_ROW0 + i * CAT_DY, WIN_BAR_W + 16, CAT_DY - 2, 0)) continue;
         l->drag_row = kind[i];
         l->sel = i;
         pes6_launcher_drag(l, tx, ty);
@@ -2470,12 +2487,10 @@ void pes6_launcher_drag(pes6_launcher *l, float tx, float ty) {
     if (l->page == 8) { models_pointer_drag(l, tx, ty); return; }
     (void)ty;
     if (!l->drag_row) return;
-    const float vx0 = VALUE_R + EX + 12 - VALUE_W, bx = vx0 + 8, bw = (float)VALUE_W - 16;
     int *v = volume_of(l->s, l->drag_row);
     if (!v) return;
-    const int max = 100;
-    const float f = ((tx * CW - 0.5f * EX) - bx) / bw;          /* tx: 0..1 of the picture */
-    *v = (int)((f < 0 ? 0 : f > 1 ? 1 : f) * max + 0.5f);
+    const float f = (tx * CW - EX - WIN_CTL_X) / WIN_BAR_W;          /* tx: 0..1 of the picture */
+    *v = (int)((f < 0 ? 0 : f > 1 ? 1 : f) * 100 + 0.5f);
 }
 
 /* ---- the gamepad page: which key of a physical controller is each PSP button ------------------ */
@@ -2500,7 +2515,6 @@ static const char *key_name(int key, char *buf, size_t cap) {
 static void padmap_draw(const pes6_launcher *l, uint32_t *px) {
     static const char *const NAME[PADMAP_COUNT] = { "\x04", "\x03", "\x01", "\x02", "L", "R", "Start", "Select" };
     header(px, L("Gamepad", "Mando físico"));
-    pad_badge(px, l);
     at(0.5f * EX, EY);
     for (int i = 0; i < PADMAP_COUNT; i++) {
         const float x = i < 4 ? HUB_X : M_X2, y = M_Y0 + (i % 4) * M_DY;
@@ -3117,7 +3131,7 @@ static float notice_btn_x(const pes6_launcher *l, int i) {
 #include <time.h>
 static struct {
     char names[64][128], selpath[900];
-    int n, sel, first, panel, playing;
+    int n, sel, first, panel, playing, preset;
     p6m_model model;
     int loaded;
     p6m_view view;
@@ -3127,17 +3141,22 @@ static struct {
     int drag; float lx, ly;
 } M = { .panel = 0, .view = { .yaw = 35, .pitch = -20, .dist = 2.8f, .mode = P6M_VIEW_TEXTURE, .anim = -1, .fps = 30 } };
 
-/* Geometria de la pagina: dibujo y toques usan la misma. Ocupa todo el ancho y empieza bajo el titulo. */
-#define MD_M     (8 + (EX < 16 ? EX : 16))                  /* margen lateral */
-#define MD_Y     58                                         /* bajo el titulo */
-#define MD_H     168
-#define MD_LW    134                                        /* lista */
+/* Geometria de la pagina: dibujo y toques usan la misma. */
+#define MD_M     10
+#define MD_Y     42                                         /* bajo el titulo */
+#define MD_H     186
+#define MD_LW    140                                        /* lista */
 #define MD_VX    (MD_M + MD_LW + 6)                         /* visor */
 #define MD_VW    ((int)(CW - MD_M - MD_VX))
-#define MD_BY    232                                        /* botones */
-#define MD_BGAP  4
+#define MD_BY    234                                        /* botones */
+#define MD_BH    30
+#define MD_BGAP  5
 #define MD_BW    ((CW - 2 * MD_M - 7 * MD_BGAP) / 8.0f)
-#define MD_MSGY  258
+#define MD_ROW0  (MD_Y + 56)
+#define MD_ROW   22
+#define MD_ROWS  5
+#define MD_PICK_X (MD_VX + MD_VW / 2 - 70)
+#define MD_PICK_Y (MD_Y + 126)
 static void md_fit(char *out, size_t cap, const char *in, float w, const font_style *f) {
     snprintf(out, cap, "%s", in);
     size_t n = strlen(out);
@@ -3182,12 +3201,20 @@ static void models_load(pes6_launcher *l, int i) {
     M.loaded = 1;
     p6m_view_default(&M.view);
     M.view.anim = -1; M.playing = 0;
+    M.preset = 0; p6m_view_preset(&M.view, 0);           /* front */
+    M.view.dist = p6m_view_fit(&M.model, &M.view, MD_VW - 8, MD_H - 8);
     snprintf(M.selpath, sizeof M.selpath, "%s", path);
     snprintf(M.msg, sizeof M.msg, "%s: %u v, %u tri, %u mat, %u tex, %u huesos, %u anim",
              M.names[i], M.model.nv, M.model.nt, M.model.nmats, M.model.ntex, M.model.nbones, M.model.nanims);
     (void)l;
 }
+/* The folder the user chose is kept in <root>/models_dir.txt. */
+static char g_models_cfg[760];
 static void models_set_dir(const char *dir) {
+    if (g_models_cfg[0] && dir && *dir) {
+        FILE *f = fopen(g_models_cfg, "w");
+        if (f) { fputs(dir, f); fclose(f); }
+    }
     snprintf(g_models_dir, sizeof g_models_dir, "%s", dir && *dir ? dir : ".");
     M.sel = -1; M.first = 0; M.msg[0] = 0;
     if (M.loaded) { p6m_model_free(&M.model); M.loaded = 0; }
@@ -3195,6 +3222,11 @@ static void models_set_dir(const char *dir) {
 }
 static void models_open(pes6_launcher *l) {
     l->page = 8;
+    if (l->io_root[0]) snprintf(g_models_cfg, sizeof g_models_cfg, "%s/models_dir.txt", l->io_root);
+    if (!g_models_dir[0] && g_models_cfg[0]) {
+        FILE *f = fopen(g_models_cfg, "r");
+        if (f) { if (fgets(g_models_dir, sizeof g_models_dir, f)) g_models_dir[strcspn(g_models_dir, "\r\n")] = 0; fclose(f); }
+    }
     if (!g_models_dir[0] || !fb_is_dir(g_models_dir)) {
         const char *ir = l->io_root[0] ? l->io_root : ".";
         char sub[800];
@@ -3203,8 +3235,6 @@ static void models_open(pes6_launcher *l) {
         M.sel = -1; M.first = 0;
     }
     models_scan();
-    if (!M.n) snprintf(M.msg, sizeof M.msg, "%s", L("Pulsa Carpeta para elegir la carpeta de modelos",
-                                                   "Pulsa Carpeta para elegir la carpeta de modelos"));
     M.first = 0;
 }
 static void models_convert(pes6_launcher *l) {
@@ -3221,72 +3251,89 @@ static void models_convert(pes6_launcher *l) {
 static void models_pointer_down(pes6_launcher *l, float tx, float ty) {
     (void)l;
     const float x = tx * CW, y = ty * CH - EY;
-    M.drag = (x >= MD_VX && x <= MD_VX + MD_VW && y >= MD_Y && y <= MD_Y + MD_H);
+    M.drag = y >= MD_Y && y <= MD_Y + MD_H ? (x >= MD_VX && x <= MD_VX + MD_VW ? 1 : x >= MD_M && x <= MD_M + MD_LW ? 2 : 0) : 0;
     M.lx = x; M.ly = y;
 }
 static void models_pointer_drag(pes6_launcher *l, float tx, float ty) {
     (void)l;
     if (!M.drag) return;
     const float x = tx * CW, y = ty * CH - EY;
+    if (M.drag == 2) {                                  /* the list follows the finger */
+        const int rows_moved = (int)((M.ly - y) / MD_ROW);
+        if (rows_moved) {
+            M.first += rows_moved;
+            if (M.first > M.n - MD_ROWS) M.first = M.n - MD_ROWS;
+            if (M.first < 0) M.first = 0;
+            M.ly -= rows_moved * MD_ROW;
+        }
+        return;
+    }
     M.view.yaw += (x - M.lx) * 0.7f;
     M.view.pitch += (y - M.ly) * 0.7f;
     if (M.view.pitch < -89) M.view.pitch = -89; if (M.view.pitch > 89) M.view.pitch = 89;
     M.lx = x; M.ly = y;
 }
-static void blit_logical(uint32_t *px, float x0, float y0, int sw, int sh, const uint32_t *src) {
-    const int dx = (int)((x0 + OX) * K), dy = (int)((y0 + OY) * K);
-    for (int y = 0; y < sh; y++) for (int x = 0; x < sw; x++) {
-        uint32_t c = src[y * sw + x];
-        for (int ky = 0; ky < K; ky++) for (int kx = 0; kx < K; kx++) {
-            int qx = dx + x * K + kx, qy = dy + y * K + ky;
-            if (qx >= 0 && qy >= 0 && qx < BW && qy < BH) px[qy * BW + qx] = c;
-        }
-    }
-}
 static const char *view_mode_name(int m) {
     return m == P6M_VIEW_SOLID ? "Solido" : m == P6M_VIEW_TEXTURE ? "Textura" : m == P6M_VIEW_WIRE ? "Wireframe" :
            m == P6M_VIEW_NORMALS ? "Normales" : m == P6M_VIEW_SKELETON ? "Esqueleto" : "UV";
 }
+static void models_button(uint32_t *px, float x, float y, float w, float h, const char *label, int gold) {
+    gold_bar(px, x, y, w, h, gold);
+    const uint32_t ink = gold ? GOLD_INK : GOLD_TXT;
+    text_draw(px, x + (w - text_width(label, &LABEL)) / 2, y + (h - LABEL.cap) / 2, label, &LABEL, ink, ink, 0);
+}
 static void models_draw(const pes6_launcher *l, uint32_t *px) {
-    header(px, L("3D Models P6M", "Modelos 3D P6M"));
+    static const font_style PAGE = { 12, 0.86f, 0.0f, 0.40f, 0.2f, 0 };
+    header(px, "");
     at(0, EY);
-    /* lista de archivos */
-    rrect(px, MD_M, MD_Y, MD_LW, MD_H, 5, 0, RAW(22, 26, 34), 0.92f);
-    if (K) {}
-    for (int i = 0; i < 10 && M.first + i < M.n; i++) {
-        int k = M.first + i;
-        const float y = MD_Y + 6 + i * 16;
-        if (k == M.sel) fill(px, (int)MD_M + 3, (int)y - 1, MD_LW - 6, 15, RAW(190, 150, 30));
-        char nm[140]; md_fit(nm, sizeof nm, M.names[k], MD_LW - 12, &HELP);
-        text_draw(px, MD_M + 6, y, nm, &HELP, k == M.sel ? GOLD_INK : CREAM, k == M.sel ? GOLD_INK : CREAM, 0);
-    }
-    if (!M.n) text_draw(px, MD_M + 6, MD_Y + 10, L("empty", "vacío"), &HELP, CREAM, CREAM, 0);
-    /* visor */
-    const int vw = MD_VW, vh = MD_H;
-    if (!M.buf || M.bw != vw || M.bh != vh) { free(M.buf); M.buf = malloc((size_t)vw * vh * 4); M.bw = vw; M.bh = vh; }
-    if (M.buf) {
-        if (M.loaded) {
-            if (M.playing && M.view.anim >= 0 && (uint32_t)M.view.anim < M.model.nanims) {
-                static int tick; tick++;
-                if (tick % 2 == 0) p6m_view_advance(&M.view, &M.model, 1.0f / 30.0f);
-            }
-            p6m_view_render(&M.model, &M.view, M.buf, vw, vh);
-        } else {
-            for (int i = 0; i < vw * vh; i++) M.buf[i] = 0xFF2A2E36u;
+    text_draw(px, 150, 16, L("3D models", "Modelos 3D"), &PAGE, RAW(255, 248, 232), RAW(236, 222, 190), 0);
+    /* folder and files */
+    rrect(px, MD_M, MD_Y, MD_LW, MD_H, 6, 0, RAW(14, 13, 11), 0.94f);
+    gold_bar(px, MD_M + 6, MD_Y + 6, MD_LW - 12, 28, 1);
+    icon_blit(px, IC_DATA, MD_M + 14, MD_Y + 12, 16, GOLD_INK);
+    text_draw(px, MD_M + 36, MD_Y + 6 + (28 - LABEL.cap) / 2, L("Choose folder", "Elegir carpeta"), &LABEL, GOLD_INK, GOLD_INK, 0);
+    const char *folder = strrchr(g_models_dir, '/');
+    text_marquee(px, MD_M + 8, MD_Y + 42, MD_LW - 16, folder && folder[1] ? folder + 1 : g_models_dir, &HELP, RAW(150, 140, 100));
+    for (int i = 0; i < MD_ROWS && M.first + i < M.n; i++) {
+        const int k = M.first + i;
+        const float y = MD_ROW0 + i * MD_ROW;
+        if (k == M.sel) {
+            rrect(px, MD_M + 6, y, MD_LW - 12, MD_ROW - 1, 4, 0, RAW(240, 215, 45), 0.22f);
+            rrect(px, MD_M + 6, y, MD_LW - 12, MD_ROW - 1, 4, 0.8f, GOLD_HI, 1);
         }
-        blit_logical(px, MD_VX, MD_Y, vw, vh, M.buf);
+        text_marquee(px, MD_M + 14, y + (MD_ROW - LABEL.cap) / 2, MD_LW - 26, M.names[k], &LABEL, k == M.sel ? GOLD_TXT : CREAM);
     }
-    /* overlay estado */
-    rrect(px, MD_VX + 4, MD_Y + 4, MD_VW - 8, 16, 3, 0, RAW(0, 0, 0), 0.55f);
-    char info[128];
-    if (M.loaded) snprintf(info, sizeof info, "V %u  T %u  M %u  TEX %u  B %u  A %u", M.model.nv, M.model.nt,
-                           M.model.nmats, M.model.ntex, M.model.nbones, M.model.nanims);
-    else snprintf(info, sizeof info, "%s", L("Sin modelo; toca un archivo", "Sin modelo; toca un archivo"));
-    text_draw(px, MD_VX + 8, MD_Y + 8, info, &HELP, CREAM, CREAM, 0);
+    if (!M.n) text_draw(px, MD_M + 8, MD_ROW0 + 4, L("No models here", "No hay modelos aquí"), &HELP, CREAM, CREAM, 0);
+    /* viewer */
+    rrect(px, MD_VX, MD_Y, MD_VW, MD_H, 6, 0, RAW(42, 46, 54), 1);
+    if (M.loaded) {                                         /* rendered at the screen's resolution */
+        const int w = (MD_VW - 8) * K, h = (MD_H - 8) * K;
+        if (!M.buf || M.bw != w || M.bh != h) { free(M.buf); M.buf = malloc((size_t)w * h * 4); M.bw = w; M.bh = h; }
+        if (M.playing && M.view.anim >= 0 && (uint32_t)M.view.anim < M.model.nanims) {
+            static int tick; tick++;
+            if (tick % 2 == 0) p6m_view_advance(&M.view, &M.model, 1.0f / 30.0f);
+        }
+        if (M.buf) {
+            p6m_view_render(&M.model, &M.view, M.buf, w, h);
+            const int x0 = (int)((MD_VX + 4 + OX) * K), y0 = (int)((MD_Y + 4 + OY) * K);
+            for (int j = 0; j < h && y0 + j < BH; j++)
+                memcpy(&px[(y0 + j) * BW + x0], M.buf + j * w, (size_t)(x0 + w <= BW ? w : BW - x0) * 4);
+        }
+        if (!M.panel) text_draw(px, MD_VX + 10, MD_Y + MD_H - 14, L("Drag to turn", "Arrastra para girar"), &HELP, CREAM, CREAM, 0);
+    } else {
+        icon_blit(px, IC_DATA, MD_VX + MD_VW / 2 - 24, MD_Y + 40, 48, RAW(150, 130, 50));
+        const char *t = M.n ? L("Touch a file to see it", "Toca un archivo para verlo")
+                            : L("Choose the folder that holds your models", "Elige la carpeta donde están tus modelos");
+        text_draw(px, MD_VX + (MD_VW - text_width(t, &LABEL)) / 2, MD_Y + 104, t, &LABEL, CREAM, CREAM, 0);
+        if (!M.n) models_button(px, MD_PICK_X, MD_PICK_Y, 140, 30, L("Choose folder", "Elegir carpeta"), 1);
+    }
     if (M.panel && M.loaded) {
-        rrect(px, MD_VX + 4, MD_Y + 24, MD_VW - 8, MD_H - 28, 4, 0, RAW(8, 10, 14), 0.88f);
-        float ty = MD_Y + 28;
+        rrect(px, MD_VX + 4, MD_Y + 4, MD_VW - 8, MD_H - 8, 4, 0, RAW(8, 10, 14), 0.88f);
+        float ty = MD_Y + 10;
         char line[128];
+        snprintf(line, sizeof line, "V %u  T %u  M %u  TEX %u  B %u  A %u", M.model.nv, M.model.nt, M.model.nmats,
+                 M.model.ntex, M.model.nbones, M.model.nanims);
+        text_draw(px, MD_VX + 10, ty, line, &HELP, CREAM, CREAM, 0); ty += 14;
         if (M.panel == 1) {
             snprintf(line, sizeof line, "Materiales (%u):", M.model.nmats); text_draw(px, MD_VX + 10, ty, line, &HELP, GOLD_HI, GOLD_HI, 0); ty += 12;
             for (uint32_t i = 0; i < M.model.nmats && i < 8; i++, ty += 11) {
@@ -3324,68 +3371,74 @@ static void models_draw(const pes6_launcher *l, uint32_t *px) {
                      M.view.anim < 0 ? "reposo" : "anim"); text_draw(px, MD_VX + 10, ty + 6, line, &HELP, CREAM, CREAM, 0);
         }
     }
-    /* botones inferiores */
-    const char *labs[8] = { L("Vista", "Vista"), L("Modo", "Modo"), L("Panel", "Panel"), L("Anim", "Anim"),
-                            L("Zoom+", "Zoom+"), L("Zoom-", "Zoom-"), L("Convertir", "Convertir"),
-                            L("Carpeta", "Carpeta") };
+    /* bottom bar: without a model only Back answers */
+    const char *top[8] = { L("View", "Vista"), L("Mode", "Modo"), L("Data", "Datos"), L("Animate", "Animar"), "Zoom -", "Zoom +",
+                           L("Convert", "Convertir"), L("\x03 Back", "\x03 Atrás") };
+    static const char *const VIEW_ES[4] = { "Frente", "Lado", "Arriba", "Atrás" }, *const VIEW_EN[4] = { "Front", "Side", "Top", "Back" };
     for (int i = 0; i < 8; i++) {
-        page_button(px, MD_M + i * (MD_BW + MD_BGAP), MD_BY, MD_BW, 20, labs[i], 0, 1);
+        const float x = MD_M + i * (MD_BW + MD_BGAP);
+        const char *val = !M.loaded ? NULL : i == 0 ? L(VIEW_EN[M.preset], VIEW_ES[M.preset]) : i == 1 ? view_mode_name(M.view.mode) : NULL;
+        gold_bar(px, x, MD_BY, MD_BW, MD_BH, 0);
+        const uint32_t ink = M.loaded || i == 7 ? GOLD_TXT : RAW(100, 92, 50);
+        text_draw(px, x + (MD_BW - text_width(top[i], &HELP)) / 2, MD_BY + (val ? 6 : (MD_BH - HELP.cap) / 2), top[i], &HELP, ink, ink, 0);
+        if (val) {
+            const float tw = fminf(text_width(val, &VALUE), MD_BW - 4);
+            text_marquee(px, x + (MD_BW - tw) / 2, MD_BY + 17, tw, val, &VALUE, ink);
+        }
     }
-    if (M.msg[0]) { char sp[200]; md_fit(sp, sizeof sp, M.msg, CW - 2 * MD_M, &HELP); text_draw(px, MD_M, MD_MSGY, sp, &HELP, CREAM, CREAM, 0); }
-    if (K && 0) {}
+    if (M.msg[0] && !M.panel) {                             /* inside the viewer, above the model */
+        char sp[200]; md_fit(sp, sizeof sp, M.msg, MD_VW - 20, &HELP);
+        text_draw(px, MD_VX + 10, MD_Y + 8, sp, &HELP, CREAM, CREAM, 0);
+    }
     (void)l;
+}
+static void models_next_mode(void) {
+    const int m = M.view.mode;
+    M.view.mode = m == P6M_VIEW_TEXTURE ? P6M_VIEW_SOLID : m == P6M_VIEW_SOLID ? P6M_VIEW_WIRE :
+                  m == P6M_VIEW_WIRE ? P6M_VIEW_NORMALS : m == P6M_VIEW_NORMALS ? P6M_VIEW_SKELETON :
+                  m == P6M_VIEW_SKELETON ? P6M_VIEW_UV : P6M_VIEW_TEXTURE;
 }
 static int models_update(pes6_launcher *l, uint32_t pressed, int tap, float x, float y) {
     const float lx = x, ly = y - EY;
     if (pressed & BTN_CIRCLE) { l->page = 0; return -1; }
-    if (tap && y < 46 && x < 190) { l->page = 0; return -1; }
     if (pressed & BTN_UP) {
         if (M.n) { M.sel = (M.sel + M.n - 1) % M.n; models_load(l, M.sel); if (M.sel < M.first) M.first = M.sel; }
         return -1;
     }
     if (pressed & BTN_DOWN) {
-        if (M.n) { M.sel = (M.sel + 1) % M.n; models_load(l, M.sel); if (M.sel >= M.first + 10) M.first = M.sel - 9; }
+        if (M.n) { M.sel = (M.sel + 1) % M.n; models_load(l, M.sel); if (M.sel >= M.first + MD_ROWS) M.first = M.sel - MD_ROWS + 1; }
         return -1;
     }
     if (pressed & BTN_CROSS) { models_load(l, M.sel); return -1; }
     if (pressed & BTN_LEFT) { M.view.yaw -= 15; return -1; }
     if (pressed & BTN_RIGHT) { M.view.yaw += 15; return -1; }
-    if (pressed & BTN_TRIANGLE) { p6m_view_preset(&M.view, 0); return -1; }
-    if (pressed & BTN_SQUARE) {
-        int m = M.view.mode;
-        m = m == P6M_VIEW_TEXTURE ? P6M_VIEW_SOLID : m == P6M_VIEW_SOLID ? P6M_VIEW_WIRE :
-            m == P6M_VIEW_WIRE ? P6M_VIEW_NORMALS : m == P6M_VIEW_NORMALS ? P6M_VIEW_SKELETON :
-            m == P6M_VIEW_SKELETON ? P6M_VIEW_UV : P6M_VIEW_TEXTURE;
-        M.view.mode = m;
-        return -1;
-    }
+    if (pressed & BTN_TRIANGLE) { M.preset = 0; p6m_view_preset(&M.view, 0); return -1; }
+    if (pressed & BTN_SQUARE) { models_next_mode(); return -1; }
     if (tap) {
-        if (lx >= MD_M && lx <= MD_M + MD_LW && ly >= MD_Y + 6 && ly < MD_Y + 6 + 160) {
-            int row = (int)((ly - MD_Y - 6) / 16) + M.first;
-            if (row >= 0 && row < M.n) { M.sel = row; models_load(l, row); }
+        if (inside(lx, ly, MD_M + 6, MD_Y + 6, MD_LW - 12, 28, 3) ||
+            (!M.n && inside(lx, ly, MD_PICK_X, MD_PICK_Y, 140, 30, 3))) { fb_open(l, 4); return -1; }
+        if (lx >= MD_M && lx <= MD_M + MD_LW && ly >= MD_ROW0 && ly < MD_ROW0 + MD_ROWS * MD_ROW) {
+            const int row = (int)((ly - MD_ROW0) / MD_ROW) + M.first;
+            if (row >= 0 && row < M.n) models_load(l, row);
             return -1;
         }
-        if (ly >= MD_BY && ly <= MD_BY + 22 && lx >= MD_M) {
-            int b = (int)((lx - MD_M) / (MD_BW + MD_BGAP));
-            if (b >= 0 && b < 8) {
-                switch (b) {
-                case 0: { static int pv; pv = (pv + 1) % 4; p6m_view_preset(&M.view, pv); break; }
-                case 1: {
-                    int m = M.view.mode;
-                    m = m == P6M_VIEW_TEXTURE ? P6M_VIEW_SOLID : m == P6M_VIEW_SOLID ? P6M_VIEW_WIRE :
-                        m == P6M_VIEW_WIRE ? P6M_VIEW_NORMALS : m == P6M_VIEW_NORMALS ? P6M_VIEW_SKELETON :
-                        m == P6M_VIEW_SKELETON ? P6M_VIEW_UV : P6M_VIEW_TEXTURE;
-                    M.view.mode = m; break;
-                }
-                case 2: M.panel = (M.panel + 1) % 4; break;
-                case 3: if (M.loaded && M.model.nanims) { if (M.view.anim < 0) { M.view.anim = 0; M.view.time = 0; M.playing = 1; }
-                            else { M.view.anim++; if ((uint32_t)M.view.anim >= M.model.nanims) { M.view.anim = -1; M.playing = 0; } M.view.time = 0; } }
-                        else { snprintf(M.msg, sizeof M.msg, "Sin animaciones"); } break;
-                case 4: M.view.dist *= 0.82f; if (M.view.dist < 0.3f) M.view.dist = 0.3f; break;
-                case 5: M.view.dist *= 1.22f; if (M.view.dist > 12.0f) M.view.dist = 12.0f; break;
-                case 6: models_convert(l); break;
-                case 7: fb_open(l, 4); break;
-                }
+        if (ly >= MD_BY && ly <= MD_BY + MD_BH + 4 && lx >= MD_M) {
+            const int b = (int)((lx - MD_M) / (MD_BW + MD_BGAP));
+            if (b == 7) { l->page = 0; return -1; }
+            if (b < 0 || b > 6 || !M.loaded) return -1;
+            switch (b) {
+            case 0: M.preset = (M.preset + 1) % 4; p6m_view_preset(&M.view, M.preset);
+                    M.view.dist = p6m_view_fit(&M.model, &M.view, MD_VW - 8, MD_H - 8); break;
+            case 1: models_next_mode(); break;
+            case 2: M.panel = (M.panel + 1) % 4; break;
+            case 3:
+                if (!M.model.nanims) snprintf(M.msg, sizeof M.msg, "%s", L("No animations", "Sin animaciones"));
+                else if (M.view.anim < 0) { M.view.anim = 0; M.view.time = 0; M.playing = 1; }
+                else { if ((uint32_t)++M.view.anim >= M.model.nanims) { M.view.anim = -1; M.playing = 0; } M.view.time = 0; }
+                break;
+            case 4: M.view.dist *= 1.22f; if (M.view.dist > 12.0f) M.view.dist = 12.0f; break;
+            case 5: M.view.dist *= 0.82f; if (M.view.dist < 0.3f) M.view.dist = 0.3f; break;
+            case 6: models_convert(l); break;
             }
             return -1;
         }
@@ -3450,7 +3503,7 @@ static int models_update(pes6_launcher *l, uint32_t pressed, int tap, float x, f
 void pes6_launcher_draw(const pes6_launcher *l, uint32_t *px, int scale) {
     K = scale < 1 ? 1 : scale > PES6_LAUNCHER_MAX_SCALE ? PES6_LAUNCHER_MAX_SCALE : scale;
     at(0, 0);
-    const uint32_t *bg = backdrop(l->page || l->cat);
+    const uint32_t *bg = backdrop(l->page != 0);
     if (bg) memcpy(px, bg, sizeof(uint32_t) * (size_t)BW * (size_t)BH);
     page_draw(l, px);
     if (l->notice) notice_draw(l, px);
@@ -3519,7 +3572,7 @@ int pes6_launcher_update(pes6_launcher *l, uint32_t buttons, int tap, float tx, 
     uint32_t pressed = buttons & ~l->held;
     l->held = buttons;
     if (l->notice) return notice_update(l, pressed, tap, tx * CW, ty * CH);
-    if (tap && (l->page || l->cat) && l->page != 8 &&     /* el visor no dibuja Atras: esa zona pisa sus botones */
+    if (tap && l->page && l->page != 8 &&     /* el visor y las ventanas llevan su propio Atras */
         inside(tx * CW - 2 * EX, ty * CH - 2 * EY, BACK_BTN_X, BACK_BTN_Y, BACK_BTN_W, BACK_BTN_H, 5)) {
         pressed |= BTN_CIRCLE;                            /* the Back button, as circle */
         tap = 0;

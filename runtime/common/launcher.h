@@ -80,6 +80,8 @@ typedef struct {
     int osel;           /* its focus */
     int ofirst;         /* the first room in view */
     /* A notice over any page (the update check's answer). */
+    int upd;            /* a newer release is known (pes6_launcher_set_update) */
+    char upd_title[96], upd_notes[600];
     int notice;         /* 0 none, else NOTICE_* */
     int nsel;           /* its focus: the button */
     char ntitle[96], nbody[600];
@@ -90,6 +92,8 @@ typedef struct {
 
 void pes6_launcher_init(pes6_launcher *l, const pes6_version *v, int n, int ver, pes6_settings *s, int android);
 void pes6_launcher_set_pad(pes6_launcher *l, const char *name);
+/* A newer release is known: the hub's button turns gold and offers it; title NULL: none. */
+void pes6_launcher_set_update(pes6_launcher *l, const char *title, const char *notes);
 /* Show the ISO row with this value and help line (the focus stays where it was). */
 void pes6_launcher_set_iso(pes6_launcher *l, const char *value, const char *help, int ready);
 /* Draw into a (480 * scale) x (272 * scale) RGBA buffer: scale it to the
