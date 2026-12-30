@@ -1522,6 +1522,8 @@ GE_STAGE static int xf_block_new(const vshared *sh, int has_col, int mode) {
     /* Only the fields the shader reads are written: no 1 KB memset per primitive (the match sends
      * thousands). An unskinned primitive that shares the previous matrix shares its block too. */
     float *b = g_xf_blocks + (size_t)g_xf_nblocks * XF_BLOCK_FLOATS;
+    /* Lo que no se rellena (luces apagadas, niebla sin usar) queda a cero para comparar bloques. */
+    memset(b + 128, 0, (236 - 128) * sizeof(float));
     memcpy(b + 236, g_xf_m, 16 * sizeof(float));        /* model -> clip */
     b[252] = (float)mode;
     if (mode == 3) {                                    /* face gestures: ge.vert, bone[0..8] */
@@ -1542,31 +1544,37 @@ GE_STAGE static int xf_block_new(const vshared *sh, int has_col, int mode) {
         b[136 + k] = S.world[6 + k];
         b[140 + k] = S.world[9 + k];
     }
-    for (int i = 0; i < sh->nlights && i < 4; i++) {
-        b[144 + i * 4] = sh->light[i].v[0]; b[145 + i * 4] = sh->light[i].v[1];
-        b[146 + i * 4] = sh->light[i].v[2]; b[147 + i * 4] = sh->light[i].point ? 1.0f : 0.0f;
-        b[160 + i * 4] = sh->light[i].att[0]; b[161 + i * 4] = sh->light[i].att[1];
-        b[162 + i * 4] = sh->light[i].att[2];
-        b[176 + i * 4] = sh->light[i].amb[0]; b[177 + i * 4] = sh->light[i].amb[1];
-        b[178 + i * 4] = sh->light[i].amb[2];
-        b[192 + i * 4] = sh->light[i].dif[0]; b[193 + i * 4] = sh->light[i].dif[1];
-        b[194 + i * 4] = sh->light[i].dif[2];
+    if (sh->lit) {
+        for (int i = 0; i < sh->nlights && i < 4; i++) {
+            b[144 + i * 4] = sh->light[i].v[0]; b[145 + i * 4] = sh->light[i].v[1];
+            b[146 + i * 4] = sh->light[i].v[2]; b[147 + i * 4] = sh->light[i].point ? 1.0f : 0.0f;
+            b[160 + i * 4] = sh->light[i].att[0]; b[161 + i * 4] = sh->light[i].att[1];
+            b[162 + i * 4] = sh->light[i].att[2];
+            b[176 + i * 4] = sh->light[i].amb[0]; b[177 + i * 4] = sh->light[i].amb[1];
+            b[178 + i * 4] = sh->light[i].amb[2];
+            b[192 + i * 4] = sh->light[i].dif[0]; b[193 + i * 4] = sh->light[i].dif[1];
+            b[194 + i * 4] = sh->light[i].dif[2];
+        }
+        b[208] = sh->emissive[0]; b[209] = sh->emissive[1]; b[210] = sh->emissive[2]; b[211] = sh->alpha;
+        b[212] = sh->ambient_g[0]; b[213] = sh->ambient_g[1]; b[214] = sh->ambient_g[2];
+        b[215] = (float)sh->mat_update;
+        b[216] = sh->mat_amb[0]; b[217] = sh->mat_amb[1]; b[218] = sh->mat_amb[2]; b[219] = sh->nsign;
+        b[220] = sh->mat_dif[0]; b[221] = sh->mat_dif[1]; b[222] = sh->mat_dif[2]; b[223] = (float)sh->nlights;
     }
-    b[208] = sh->emissive[0]; b[209] = sh->emissive[1]; b[210] = sh->emissive[2]; b[211] = sh->alpha;
-    b[212] = sh->ambient_g[0]; b[213] = sh->ambient_g[1]; b[214] = sh->ambient_g[2];
-    b[215] = (float)sh->mat_update;
-    b[216] = sh->mat_amb[0]; b[217] = sh->mat_amb[1]; b[218] = sh->mat_amb[2]; b[219] = sh->nsign;
-    b[220] = sh->mat_dif[0]; b[221] = sh->mat_dif[1]; b[222] = sh->mat_dif[2]; b[223] = (float)sh->nlights;
-    b[224] = sh->fog_z[0]; b[225] = sh->fog_z[1]; b[226] = sh->fog_z[2]; b[227] = sh->fog_z[3];
-    b[228] = sh->fog_end; b[229] = sh->fog_scale; b[230] = sh->fog ? 1.0f : 0.0f; b[231] = sh->lit ? 1.0f : 0.0f;
+    if (sh->fog) {
+        b[224] = sh->fog_z[0]; b[225] = sh->fog_z[1]; b[226] = sh->fog_z[2]; b[227] = sh->fog_z[3];
+        b[228] = sh->fog_end; b[229] = sh->fog_scale; b[230] = 1.0f;
+    }
+    b[231] = sh->lit ? 1.0f : 0.0f;
     b[232] = has_col ? 1.0f : 0.0f; b[233] = (float)((S.cmd[C_MATALPHA] & 0xFF) | 1);
     /* The same state as the primitive before (same model, same player, same lights) shares the block:
      * the match sends thousands with the same matrices. */
     if (g_xf_last1 >= 0 && g_xf_last1_mode == mode) {
         const float *p = g_xf_blocks + (size_t)g_xf_last1 * XF_BLOCK_FLOATS;
-        /* Mode 1 only writes 236..252 (model->clip and mode): world/lights/bones are not used by
-         * the shader there and the rest of a fresh block is uninitialised. Mode 2 writes 0..252. */
-        const int from = mode < 2 ? 236 : 0;
+        /* El shader ilumina y aplica niebla también sin huesos: se compara todo lo que lee. Con la
+         * matriz sola, una pieza heredaba las luces y el material de la anterior (caras negras en
+         * Editar). En modo 1 los 128 primeros valores (huesos) no se escriben ni se leen. */
+        const int from = mode < 2 ? 128 : 0;
         if (memcmp(p + from, b + from, (size_t)(253 - from) * sizeof(float)) == 0) return g_xf_last1;
     }
     g_xf_last1 = g_xf_nblocks;
