@@ -10,7 +10,7 @@
  *      -Iruntime/common -Ithird_party/psprecomp/include \
  *      -o tmp/p6mbody_test tools/p6mbody_test.c runtime/common/p6mbody.c \
  *      runtime/common/p6m.c runtime/common/ps2vis.c runtime/common/inner.c \
- *      runtime/common/p6mcloth.c -lm -lz
+ * -lm -lz
  *
  * Comprueba, sobre datos reales:
  *  - carga P6M nativo estricto (p6m_file_load) y SKEL con t1_00..t1_18;

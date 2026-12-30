@@ -2156,3 +2156,9 @@ Aprendido (22/12):
   4,94 m/s (20/20/22 pasos). Previa solo de las tres con zoom: `/storage/emulated/0/Download/previa_croquetas_v3.mp4`
   (copia `tmp/preview/previa_croquetas_v3.mp4`, 5,75 s, 960×540, 60 fps). El stick derecho se da relativo a la mirada
   del jugador (`+0x26`), no a la pantalla. Falta prueba en dispositivo.
+
+## Física de camisetas retirada (29/12/2026)
+
+Pedido del usuario: ya no se utiliza. Se borraron `p6mcloth.c/.h`, `cloth_vk.h`, `cloth.comp`, sus
+pruebas, la opción del menú y los enlaces de descriptor que usaba. No reintroducirla; las secciones
+anteriores sobre tela (y docs/86) quedan como registro.

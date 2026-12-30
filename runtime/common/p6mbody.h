@@ -63,13 +63,6 @@ const pes6_ge_mesh *pes6_p6mbody_mesh_rig_lod(pes6_p6mbody *b, int node, uint64_
                                               const uint8_t *state_vis, const float *t1,
                                               uint32_t rig_hash, int low13);
 
-/* La vista de la camara del partido (16 floats), llamada desde el hilo del juego. */
-void pes6_p6mbody_set_cloth(int on);
 void pes6_p6mbody_set_player(uint64_t player, uint64_t unused);   /* para pes6_ge_post */
-void pes6_p6mbody_set_view(const float view[16]);
-/* Fisica de la tela sobre una malla recien posada (docs/86). `who` = 0: sin tela. */
-void pes6_p6mbody_cloth(pes6_p6mbody *b, const pes6_ge_mesh *out, uint32_t who, int loose,
-                        const float *view,
-                        uint64_t vblank);
 
 #endif

@@ -45,7 +45,6 @@ typedef struct {
     int channel;        /* CHANNEL_*: which releases Actualizar looks at; CHANNEL_ASK until the player says */
     int game_controls;  /* GAME_CTRL_*: PS2 or PSP control scheme (Gameplay category) */
     int power_bar;      /* BAR_*: at 60 Hz the PS2's power per step, or the PSP's own (twice as fast) */
-    int shirt_physics;  /* 1: camiseta y pantaloneta con fisica en los cuerpos de PC (Jugabilidad) */
     int commentary;     /* 1: el comentarista habla (Audio); hace falta tener sus archivos */
 } pes6_settings;
 enum { PADMAP_CROSS, PADMAP_CIRCLE, PADMAP_SQUARE, PADMAP_TRIANGLE, PADMAP_L, PADMAP_R, PADMAP_START, PADMAP_SELECT, PADMAP_COUNT };

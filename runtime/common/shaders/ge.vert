@@ -41,9 +41,6 @@ layout(set = 0, binding = 1) uniform DrawData {
 // bone[0..3] = the 15 weights; bone[4..6] = rows of the mods' turn, scale and offset;
 // bone[7], bone[8] = texels = uv * xy + zw, for z <= 0 and z > 0 (each eye has its own look).
 layout(std430, set = 1, binding = 0) readonly buffer Morph { float md[]; };
-// Mode 2, cloth: bone[0].w = where this player's offsets start in the arena (cloth.comp); 0 = none.
-layout(std430, set = 1, binding = 1) readonly buffer ClothNode { uint node_of[]; };
-layout(std430, set = 1, binding = 2) readonly buffer ClothArena { float ca[]; };
 layout(location=0) out vec4 v_col;
 layout(location=1) flat out vec4 v_flat;
 layout(location=2) out vec2 v_uv;
@@ -79,13 +76,6 @@ void main() {
         const float KW = 255.0 / 128.0;
         float w[8] = float[8](a_w0.x, a_w0.y, a_w0.z, a_w0.w, a_w1.x, a_w1.y, a_w1.z, a_w1.w);
         vec3 at = a_pos.xyz;
-        if (dd.bone[0].w != 0.0) {
-            uint node = node_of[gl_VertexIndex];
-            if (node != 0u) {
-                uint o = uint(dd.bone[0].w) + (node - 1u) * 3u;
-                at += vec3(ca[o], ca[o + 1u], ca[o + 2u]);
-            }
-        }
         sp = vec3(0.0); sn = vec3(0.0);
         for (int i = 0; i < 8; i++) {
             float wi = w[i] * KW;

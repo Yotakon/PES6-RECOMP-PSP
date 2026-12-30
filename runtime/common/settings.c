@@ -88,7 +88,6 @@ void pes6_settings_load(pes6_settings *s, const char *io_root) {
         else if (!strcmp(line, "net_name")) snprintf(s->net_name, sizeof s->net_name, "%s", v);
         else if (!strcmp(line, "lobby")) snprintf(s->lobby, sizeof s->lobby, "%s", v);
         else if (!strcmp(line, "power_bar")) s->power_bar = clampi(atoi(v), 0, BAR_COUNT - 1);
-        else if (!strcmp(line, "shirt_physics")) s->shirt_physics = atoi(v) != 0;
         else if (!strcmp(line, "commentary")) s->commentary = atoi(v) != 0;
         else if (!strcmp(line, "game_controls")) s->game_controls = clampi(atoi(v), 0, GAME_CTRL_COUNT - 1);
     }
@@ -149,12 +148,12 @@ int pes6_settings_save(const pes6_settings *s, const char *io_root) {
     pes6_config_path(path, sizeof path, root, "settings.txt");
     FILE *f = fopen(path, "w");
     if (!f) return -1;
-    fprintf(f, "layout=2\nmove=%d\nedge_run=%d\nhand=%d\ngpu=%d\ncontrols=%d\nres=%d\nquality=%d\nscreen=%d\nrate=%d\nversion=%s\nnet_name=%s\nlobby=%s\nvol=%d\nvol_music=%d\nvol_amb=%d\nmono=%d\nlatency=%d\npad_on=%d\npad=%d,%d,%d,%d,%d,%d,%d,%d\nchannel=%d\ngame_controls=%d\npower_bar=%d\nshirt_physics=%d\ncommentary=%d\n",
+    fprintf(f, "layout=2\nmove=%d\nedge_run=%d\nhand=%d\ngpu=%d\ncontrols=%d\nres=%d\nquality=%d\nscreen=%d\nrate=%d\nversion=%s\nnet_name=%s\nlobby=%s\nvol=%d\nvol_music=%d\nvol_amb=%d\nmono=%d\nlatency=%d\npad_on=%d\npad=%d,%d,%d,%d,%d,%d,%d,%d\nchannel=%d\ngame_controls=%d\npower_bar=%d\ncommentary=%d\n",
             s->move, s->rim_run, s->hand, s->gpu, s->controls, s->res, s->quality, s->screen,
             s->rate, s->version, s->net_name, s->lobby,
             s->vol, s->vol_music, s->vol_amb, s->mono, s->latency, s->pad,
             s->padmap[0], s->padmap[1], s->padmap[2], s->padmap[3], s->padmap[4], s->padmap[5], s->padmap[6], s->padmap[7], s->channel,
-            s->game_controls, s->power_bar, s->shirt_physics, s->commentary);
+            s->game_controls, s->power_bar, s->commentary);
     return fclose(f) == 0 ? 0 : -1;
 }
 

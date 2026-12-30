@@ -1438,12 +1438,7 @@ static struct { uint64_t uid; uint32_t base; } g_morph_mesh[GL_MORPH_MESHES];
 static uint32_t g_morph_n, g_morph_used, g_morph_resets;
 
 #define GL_FIXED_VERTS (1u << 19)                /* 24 MB of distinct vertices: all the kits of a match */
-/* The cloth node of each fixed vertex (+1; 0 = none), beside g_fix (ge.vert, mode 2). */
-static VkBuffer g_node_buf;
-static VkDeviceMemory g_node_mem;
-static void *g_node_map;
 static void gl_flush(void);
-#include "cloth_vk.h"
 
 static int vk_init_morph(void) {
     VkDescriptorSetAllocateInfo ai = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
@@ -1457,14 +1452,6 @@ static int vk_init_morph(void) {
     w.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; w.pBufferInfo = &bi;
     vkUpdateDescriptorSets(G.dev, 1, &w, 0, NULL);
     g_morph_n = g_morph_used = 0;
-    if (cloth_vk_init() != 0) return -1;
-    if (vk_make_buffer((VkDeviceSize)GL_FIXED_VERTS * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
-                       &g_node_buf, &g_node_mem, &g_node_map) != 0) return -1;
-    VkDescriptorBufferInfo more[2] = { { g_node_buf, 0, VK_WHOLE_SIZE }, { g_cl_buf, 0, VK_WHOLE_SIZE } };
-    for (int i = 0; i < 2; i++) {
-        w.dstBinding = (uint32_t)(1 + i); w.pBufferInfo = &more[i];
-        vkUpdateDescriptorSets(G.dev, 1, &w, 0, NULL);
-    }
     return 0;
 }
 
@@ -1520,8 +1507,6 @@ static void vk_frame_ready(void) {
     f->voff = 0;
     f->toff = 0;
     p2d_frame_begin(G.fidx);
-    g_cl_in = 0;
-    g_cl_tail = GL_CLOTH_FRAME;
 
     f->ready = 1;
 }
@@ -1674,12 +1659,10 @@ int pes6_ge_gl_enable(int scale) {
     li.bindingCount = 2; li.pBindings = lb;
     VKOK(vkCreateDescriptorSetLayout(G.dev, &li, NULL, &G.dsl));
     VkPushConstantRange pcr = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, g_pc_bytes };
-    VkDescriptorSetLayoutBinding mb[3] = {       /* gestures, cloth node of each vertex, cloth arena */
-        { 0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT, NULL },
-        { 1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT, NULL },
-        { 2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT, NULL } };
+    VkDescriptorSetLayoutBinding mb[1] = {       /* gestures */
+        { 0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT, NULL } };
     VkDescriptorSetLayoutCreateInfo mli = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
-    mli.bindingCount = 3; mli.pBindings = mb;
+    mli.bindingCount = 1; mli.pBindings = mb;
     VKOK(vkCreateDescriptorSetLayout(G.dev, &mli, NULL, &g_morph_dsl));
     const VkDescriptorSetLayout sets[2] = { G.dsl, g_morph_dsl };
     VkPipelineLayoutCreateInfo pli = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
@@ -1688,7 +1671,7 @@ int pes6_ge_gl_enable(int scale) {
     VkDescriptorPoolSize ps[3] = {
         { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DS_TOTAL },
         { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, VK_DS_TOTAL },
-        { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 4 } };
+        { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1 } };
     VkDescriptorPoolCreateInfo dpi = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
     /* vkFreeDescriptorSets only returns the sets to the pool when it was created with
      * FREE_DESCRIPTOR_SET_BIT. Without it the frees in vk_drop_tex_image were ignored: after
@@ -2250,7 +2233,7 @@ static void gl_note_frame(void) {
  * buffer. Submitted at once; the fence of the frame's last submission (the present) says when it is over. */
 static int g_end_frame;              /* set while the flush at the frame's end runs */
 static void gl_flush(void) {
-    if (!g_ncmds && !g_cl_njobs && !P2.nup) return;
+    if (!g_ncmds && !P2.nup) return;
     if (g_gl_timing < 0) g_gl_timing = getenv("PES6_GL_TIMING") != NULL;
     uint64_t _t = g_gl_timing ? gl_now() : 0;
     vk_frame_ready();
@@ -2319,7 +2302,6 @@ static void gl_flush(void) {
     for (int t = 0; t <= GL_MAX_TARGETS; t++) last_of[t] = -1;
     for (uint32_t i = 0; i < g_ncmds; i++) last_of[g_cmds[i].st.fbo] = (int)i;
     rs.last = last_of; rs.end_frame = g_end_frame;
-    cloth_vk_record(cb);              /* before the passes that read its offsets */
     p2d_record_uploads(cb);
     for (uint32_t i = 0; i < g_ncmds; i++) { rs.idx = (int)i; gl_run(cb, &rs, &g_cmds[i]); }
     vk_end_pass(cb, &rs);
@@ -2505,8 +2487,7 @@ static int64_t gl_morph_ready(uint64_t uid, uint32_t nv, const float *morph) {
  * morph_base >= 0 (mode 3): each vertex carries its slot in the gesture buffer.
  * src[k] is the mesh vertex that corner k was made from (0xFFFFFFFF: no sharing): corners from the
  * same one are the same vertex, so it is stored once. */
-static const gl_fixed *gl_fixed_add(uint64_t key, uint32_t n, const uint32_t *src, int64_t morph_base,
-                                    const int32_t *node) {
+static const gl_fixed *gl_fixed_add(uint64_t key, uint32_t n, const uint32_t *src, int64_t morph_base) {
     static uint32_t slot_of[65536], stamp_of[65536], gen;
     for (uint32_t i = 0; i < 16; i++) {
         gl_fixed *e = &g_fixed[(key + i) % GL_FIXED_SLOTS];
@@ -2530,7 +2511,6 @@ static const gl_fixed *gl_fixed_add(uint64_t key, uint32_t n, const uint32_t *sr
             }
             opaque &= (v.col >> 24) == 0xFF;
             out[nv] = v;
-            ((uint32_t *)g_node_map)[g_fix_used + nv] = node && s != 0xFFFFFFFFu ? (uint32_t)(node[s] + 1) : 0;
             if (s < 65536) { stamp_of[s] = gen; slot_of[s] = nv; }
             idx[k] = (uint16_t)nv++;
         }

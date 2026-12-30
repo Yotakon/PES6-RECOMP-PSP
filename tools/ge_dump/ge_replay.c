@@ -11,7 +11,6 @@
 /* Del codigo recompilado del juego, que el reproductor no enlaza (gancho de camara de ge.c). */
 void (*psp_hook_camera_set_view)(void);
 void psp_orig_camera_set_view(void) {}
-void pes6_p6mbody_set_view(const float view[16]) { (void)view; }   /* los cuerpos vienen en el volcado */
 #define valid inner_valid
 #include "inner.c"   /* mesh_draw saca de aqui el color de la manga */
 #undef valid

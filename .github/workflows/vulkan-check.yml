@@ -1,7 +1,7 @@
 name: vulkan-check
 on:
   push:
-    paths: ['runtime/common/ge_vk.c', 'runtime/common/cloth_vk.h', 'runtime/common/p6mbody.c', 'runtime/common/ge.c', 'runtime/common/boots.c', 'runtime/common/boots.h', 'runtime/common/boots_import.c', 'runtime/common/boots_import.h', 'runtime/common/faces.c', 'runtime/common/launcher.c', 'runtime/common/launcher.h', 'runtime/common/png.c', 'runtime/common/png.h', 'runtime/common/shaders/**', 'tools/spv2c.py', 'tools/boots_pack.py', 'tools/boots_test.c', 'tools/boots_import_test.c', 'tools/boots_test.sh', 'runtime/android/**', 'runtime/desktop/**', '.github/workflows/vulkan-check.yml']
+    paths: ['runtime/common/ge_vk.c', 'runtime/common/p6mbody.c', 'runtime/common/ge.c', 'runtime/common/boots.c', 'runtime/common/boots.h', 'runtime/common/boots_import.c', 'runtime/common/boots_import.h', 'runtime/common/faces.c', 'runtime/common/launcher.c', 'runtime/common/launcher.h', 'runtime/common/png.c', 'runtime/common/png.h', 'runtime/common/shaders/**', 'tools/spv2c.py', 'tools/boots_pack.py', 'tools/boots_test.c', 'tools/boots_import_test.c', 'tools/boots_test.sh', 'runtime/android/**', 'runtime/desktop/**', '.github/workflows/vulkan-check.yml']
   workflow_dispatch:
 jobs:
   check:
@@ -17,14 +17,13 @@ jobs:
           glslangValidator -V runtime/common/shaders/ge.frag -o build/spv/ge.frag.spv
           glslangValidator -V runtime/common/shaders/ov.vert -o build/spv/ov.vert.spv
           glslangValidator -V runtime/common/shaders/ov.frag -o build/spv/ov.frag.spv
-          glslangValidator -V runtime/common/shaders/cloth.comp -o build/spv/cloth.comp.spv
           glslangValidator -V runtime/common/shaders/p2d.vert -o build/spv/p2d.vert.spv
           glslangValidator -V runtime/common/shaders/p2df.vert -o build/spv/p2df.vert.spv
           glslangValidator -V runtime/common/shaders/p3d.vert -o build/spv/p3d.vert.spv
           glslangValidator -V runtime/common/shaders/p2d.frag -o build/spv/p2d.frag.spv
           glslangValidator -V runtime/common/shaders/p2df.frag -o build/spv/p2df.frag.spv
           for f in build/spv/*.spv; do spirv-val "$f"; done
-          python3 tools/spv2c.py build/spv/ge.vert.spv build/spv/ge.frag.spv build/spv/ov.vert.spv build/spv/ov.frag.spv build/spv/cloth.comp.spv build/spv/p2d.vert.spv build/spv/p2d.frag.spv build/spv/p2df.vert.spv build/spv/p2df.frag.spv build/spv/p3d.vert.spv build/spv/ge_vk_spv.h
+          python3 tools/spv2c.py build/spv/ge.vert.spv build/spv/ge.frag.spv build/spv/ov.vert.spv build/spv/ov.frag.spv build/spv/p2d.vert.spv build/spv/p2d.frag.spv build/spv/p2df.vert.spv build/spv/p2df.frag.spv build/spv/p3d.vert.spv build/spv/ge_vk_spv.h
       - name: ge_vk.c compiles inside ge.c (Android surface code included)
         run: |
           gcc -fsyntax-only -std=gnu11 -Wall -Wno-unused -DPES6_HAVE_GL -DPES6_USE_VK -D__ANDROID__ -DPSP_MEM_FAST \

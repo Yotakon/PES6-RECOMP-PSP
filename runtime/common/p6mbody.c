@@ -15,7 +15,6 @@
 
 #include "kits.h"
 #include "p6m.h"
-#include "p6mcloth.h"
 #include "pes6_game.h"
 #include "ps2vis.h"
 #include "ps2shadows.h"
@@ -55,8 +54,6 @@ typedef struct {
     uint32_t *src;               /* vertice del P6M de cada vertice de la malla */
     float *vc;                   /* copia de v con la tela movida */
     int32_t *node;               /* nodo de tela de cada vertice (tela en la GPU) */
-    int cloth_loose;
-    int cloth;                   /* -1 sin mirar, 0 no tiene, 1 tiene vertices de tela */
     float *probe;                /* UV de las mangas dibujadas (nodo camiseta), para el color del inner */
     int nprobe;                  /* -1 sin mirar */
 } body_var;
@@ -76,7 +73,6 @@ struct pes6_p6mbody {
     uint32_t rig_hash;
     int rig_low;
     int rig_valid;
-    p6mcloth *cloth[2];          /* [camisa por fuera] */
 };
 
 static _Atomic uint64_t g_body_uid = 1;
@@ -176,7 +172,6 @@ static int build_variant(pes6_p6mbody *b, body_var *var, int node, uint64_t cat_
     const p6m_model *m = &b->M;
     var->nv = var->nt = var->ntr = 0;
     var->node_sel = node;
-    var->cloth = -1;
     var->nprobe = -1;
     var->cat_bits = cat_bits;
     if (var->uid == 0) var->uid = atomic_fetch_add(&g_body_uid, 1);
@@ -476,97 +471,6 @@ static int pose_from_rig(pes6_p6mbody *b, const float *t1, uint32_t rig_hash, in
     return 1;
 }
 
-#define CLOTHS 64
-
-/* La simulacion corre en hilos aparte: el hilo que dibuja entrega la pose y usa el ultimo resultado
- * terminado (un cuadro de retraso). `busy` = el hueco es del hilo de tela; el resto del tiempo, del que
- * dibuja. PES6_CLOTH_SYNC=1 la calcula en el mismo hilo (para comparar). */
-typedef struct {
-    const p6mcloth *b;
-    uint32_t who;
-    p6mcloth_state *s;
-    uint64_t used, posted;        /* vblank del ultimo dibujo y del ultimo trabajo entregado */
-    float *pose, *shown;          /* pose del trabajo; desplazamientos que se estan dibujando */
-    atomic_int busy;
-} cloth_slot;
-static cloth_slot g_cloth[CLOTHS];
-
-/* ge.c; debiles para las pruebas que compilan este modulo sin el GE */
-extern __typeof__(pes6_ge_cloth_ready) pes6_ge_cloth_ready __attribute__((weak));
-extern __typeof__(pes6_ge_cloth_slot) pes6_ge_cloth_slot __attribute__((weak));
-extern __typeof__(pes6_ge_cloth_step) pes6_ge_cloth_step __attribute__((weak));
-#define CLOTH_THREADS 2
-static pthread_mutex_t g_job_mu = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t g_job_cv = PTHREAD_COND_INITIALIZER;
-static cloth_slot *g_job[CLOTHS];
-static unsigned g_job_head, g_job_tail;
-static int g_workers = -1;        /* -1 sin arrancar; 0 = en el mismo hilo */
-static atomic_uint g_cloth_us;    /* tiempo de simulacion, para el registro */
-
-static void cloth_run(cloth_slot *c) {
-    struct timespec t0, t1;
-    clock_gettime(CLOCK_MONOTONIC, &t0);
-    p6mcloth_step(c->b, c->s, c->pose, c->posted);
-    clock_gettime(CLOCK_MONOTONIC, &t1);
-    atomic_fetch_add_explicit(&g_cloth_us, (unsigned)((t1.tv_sec - t0.tv_sec) * 1000000 +
-                              (t1.tv_nsec - t0.tv_nsec) / 1000), memory_order_relaxed);
-}
-
-static void *cloth_worker(void *arg) {
-    (void)arg;
-    for (;;) {
-        pthread_mutex_lock(&g_job_mu);
-        while (g_job_head == g_job_tail) pthread_cond_wait(&g_job_cv, &g_job_mu);
-        cloth_slot *c = g_job[g_job_tail++ % CLOTHS];    /* nunca mas de CLOTHS: uno por hueco */
-        pthread_mutex_unlock(&g_job_mu);
-        cloth_run(c);
-        atomic_store_explicit(&c->busy, 0, memory_order_release);
-    }
-    return NULL;
-}
-
-static void cloth_start(void) {
-    g_workers = 0;
-    if (getenv("PES6_CLOTH_SYNC")) return;
-    for (int i = 0; i < CLOTH_THREADS; i++) {
-        pthread_t t;
-        if (!pthread_create(&t, NULL, cloth_worker, NULL)) { pthread_detach(t); g_workers++; }
-    }
-}
-
-static void cloth_wait(cloth_slot *c) {
-    const struct timespec nap = { 0, 100000 };
-    while (atomic_load_explicit(&c->busy, memory_order_acquire)) nanosleep(&nap, NULL);
-}
-
-static void cloth_drop(cloth_slot *c) {
-    cloth_wait(c);
-    p6mcloth_state_free(c->s);
-    free(c->pose); free(c->shown);
-    c->b = NULL; c->s = NULL; c->pose = c->shown = NULL; c->used = 0;
-}
-
-static cloth_slot *cloth_of(const p6mcloth *b, uint32_t who, uint32_t nbones, uint64_t vblank) {
-    cloth_slot *old = NULL;
-    for (int i = 0; i < CLOTHS; i++) {
-        cloth_slot *c = &g_cloth[i];
-        if (c->b == b && c->who == who) { c->used = vblank; return c; }
-        if (!atomic_load_explicit(&c->busy, memory_order_acquire) && (!old || c->used < old->used)) old = c;
-    }
-    if (!old) return NULL;
-    cloth_drop(old);
-    old->s = p6mcloth_state_new(b);
-    old->pose = malloc((size_t)nbones * 16 * sizeof(float));
-    old->shown = calloc(p6mcloth_nodes(b), 3 * sizeof(float));
-    if (!old->s || !old->pose || !old->shown) { cloth_drop(old); return NULL; }
-    old->b = b; old->who = who; old->used = vblank; old->posted = ~(uint64_t)0;
-    return old;
-}
-
-/* Jugabilidad > Fisica de camisetas; se lee al cargar cada cuerpo. */
-static int g_cloth_on = 1;
-void pes6_p6mbody_set_cloth(int on) { g_cloth_on = on; }
-
 int pes6_p6mbody_load(const char *path, pes6_p6mbody **out, char *err, size_t errlen) {
     if (!path || !out) { if (err) snprintf(err, errlen, "argumentos"); return -1; }
     *out = NULL;
@@ -587,8 +491,6 @@ int pes6_p6mbody_load(const char *path, pes6_p6mbody **out, char *err, size_t er
     }
     snprintf(b->path, sizeof b->path, "%s", path);
     pes6_inner_prepare(&b->M);                     /* puno recto y UV de las arrugas (docs/87) */
-    if (g_cloth_on && !getenv("PES6_NO_CLOTH") && p6mcloth_subdivide(&b->M))
-        for (int loose = 0; loose < 2; loose++) b->cloth[loose] = p6mcloth_build(&b->M, loose);
     *out = b;
     return 0;
 }
@@ -597,11 +499,8 @@ void pes6_p6mbody_free(pes6_p6mbody *b) {
     if (!b) return;
     for (int i = 0; i < b->nvars; i++) {
         free(b->vars[i].v); free(b->vars[i].wt); free(b->vars[i].idx);
-        free(b->vars[i].src); free(b->vars[i].probe); free(b->vars[i].vc); free(b->vars[i].node);
+        free(b->vars[i].src); free(b->vars[i].probe); free(b->vars[i].vc);
     }
-    for (int i = 0; i < CLOTHS; i++)
-        if (g_cloth[i].b && (g_cloth[i].b == b->cloth[0] || g_cloth[i].b == b->cloth[1])) cloth_drop(&g_cloth[i]);
-    p6mcloth_free(b->cloth[0]); p6mcloth_free(b->cloth[1]);
     free(b->vars); free(b->pose);
     free(b->live); free(b->done); free(b->bone_kind); free(b->bone_t1);
     free(b->bone_local); free(b->rig_src);
@@ -720,137 +619,6 @@ const pes6_ge_mesh *pes6_p6mbody_mesh_rig(pes6_p6mbody *b, int node, uint64_t ca
     return pes6_p6mbody_mesh_rig_lod(b, node, cat_bits, state_vis, t1, rig_hash, 0);
 }
 
-/* ---- tela ------------------------------------------------------------------ */
-
-/* La tela en la GPU (cloth.comp): la CPU solo decide el paso y la malla sigue fija; el shader de
- * vertices suma el desplazamiento de cada nodo. 0 = no se pudo: la hace la CPU. */
-static void pose_to_world(float *dst, const float *pose, const float *v, uint32_t n);
-static int cloth_gpu(pes6_p6mbody *b, body_var *var, const p6mcloth *cl, cloth_slot *c, uint32_t who,
-                     int loose, const float *view, uint64_t vblank) {
-    (void)who;
-    const uint32_t slot = (uint32_t)(c - g_cloth);
-    cloth_wait(c);                            /* por si venia de la CPU */
-    const p6mcloth_data d = p6mcloth_get_data(cl);
-    const pes6_ge_cloth_shape shape = { d.uid, d.nn, d.ne, d.nt, d.vert, d.edge, d.tri, d.wt, d.m->pos,
-                                        d.m->joints, d.m->weights };
-    const int r = pes6_ge_cloth_slot(slot, &shape);
-    if (!r) return 0;
-    if (r == 2) p6mcloth_state_reset(c->s);
-    if (r == 2 || c->posted != vblank) {
-        struct timespec t0, t1;
-        clock_gettime(CLOCK_MONOTONIC, &t0);
-        if (view) pose_to_world(c->pose, b->pose, view, b->M.nbones);
-        else memcpy(c->pose, b->pose, (size_t)b->M.nbones * 16 * sizeof(float));
-        c->posted = vblank;
-        p6mcloth_plan pl;
-        if (p6mcloth_prepare(cl, c->s, c->pose, vblank, &pl)) {
-            const pes6_ge_cloth_plan gp = { pl.reset, pl.steps, pl.h, pl.unit, pl.winding, pl.speed,
-                                            { pl.air[0], pl.air[1], pl.air[2] }, pl.time0 };
-            pes6_ge_cloth_step(slot, &gp, p6mcloth_from(c->s), p6mcloth_to(c->s), p6mcloth_acc(c->s),
-                               c->pose, b->M.nbones);
-        }
-        clock_gettime(CLOCK_MONOTONIC, &t1);
-        atomic_fetch_add_explicit(&g_cloth_us, (unsigned)((t1.tv_sec - t0.tv_sec) * 1000000 +
-                                  (t1.tv_nsec - t0.tv_nsec) / 1000), memory_order_relaxed);
-    }
-    if (var->cloth < 0 || var->cloth_loose != loose || !var->node) {
-        int32_t *node = realloc(var->node, (size_t)var->nv * sizeof *node);
-        if (!node) return 1;
-        var->node = node;
-        var->cloth = 0;
-        var->cloth_loose = loose;
-        for (uint32_t i = 0; i < var->nv; i++) {
-            node[i] = p6mcloth_node_of(cl, var->src[i]);
-            if (node[i] >= 0) var->cloth = 1;
-        }
-        if (var->cloth) {                     /* la ruta de CPU usa vc: que exista tambien */
-            float *vc = realloc(var->vc, (size_t)var->nv * 8 * sizeof(float));
-            if (vc) var->vc = vc;
-            else var->cloth = 0;
-        }
-    }
-    if (var->cloth) {
-        var->mesh.cloth_node = var->node;
-        var->mesh.cloth_uid = d.uid;
-        var->mesh.cloth_slot = slot;
-    }
-    return 1;
-}
-
-/* Mueve la tela de la malla `out` (devuelta por pes6_p6mbody_mesh*) con la ultima pose del cuerpo.
- * `who` distingue a los jugadores. La malla pasa a ser dinamica (uid 0) para que el GE la relea. */
-/* Los huesos llegan relativos a la camara (la vista del GE es la identidad). La tela necesita la pose
- * en el campo: mundo = vista^-1 * pose. `v` es columna mayor, mundo -> camara. */
-static void pose_to_world(float *dst, const float *pose, const float *v, uint32_t n) {
-    const float a = v[0], b = v[4], c = v[8], d = v[1], e = v[5], f = v[9], g = v[2], h = v[6], i = v[10];
-    const float det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
-    const float r[9] = { (e * i - f * h) / det, (c * h - b * i) / det, (b * f - c * e) / det,
-                         (f * g - d * i) / det, (a * i - c * g) / det, (c * d - a * f) / det,
-                         (d * h - e * g) / det, (b * g - a * h) / det, (a * e - b * d) / det };
-    for (uint32_t k = 0; k < 4 * n; k++) {       /* cuatro columnas por hueso */
-        const float *s = pose + 4 * (size_t)k;
-        float *o = dst + 4 * (size_t)k;
-        const float x = s[0] - v[12] * s[3], y = s[1] - v[13] * s[3], z = s[2] - v[14] * s[3];
-        for (int j = 0; j < 3; j++) o[j] = r[3 * j] * x + r[3 * j + 1] * y + r[3 * j + 2] * z;
-        o[3] = s[3];
-    }
-}
-
-void pes6_p6mbody_cloth(pes6_p6mbody *b, const pes6_ge_mesh *out, uint32_t who, int loose,
-                        const float *view, uint64_t vblank) {
-    if (!b || !out) return;
-    body_var *var = NULL;
-    for (int i = 0; i < b->nvars && !var; i++)
-        if (out == &b->vars[i].mesh) var = &b->vars[i];
-    if (!var) return;
-    var->mesh.v = var->v;             /* sin tela: la malla fija de siempre */
-    var->mesh.uid = var->uid;
-    var->mesh.cloth_uid = 0;
-    var->mesh.cloth_node = NULL;
-    const p6mcloth *cl = b->cloth[loose != 0];
-    if (!cl || !who) return;
-    const int gpu = pes6_ge_cloth_ready && pes6_ge_cloth_ready();
-    if (!gpu && g_workers < 0) cloth_start();
-    cloth_slot *c = cloth_of(cl, who, b->M.nbones, vblank);
-    if (!c) return;
-    if (gpu && cloth_gpu(b, var, cl, c, who, loose, view, vblank)) return;
-    if (g_workers < 0) cloth_start();
-    /* solo se cambia de resultado y se entrega pose una vez por vblank: todos los trozos de un jugador
-     * salen con los mismos desplazamientos */
-    if (c->posted != vblank && !atomic_load_explicit(&c->busy, memory_order_acquire)) {
-        if (view) pose_to_world(c->pose, b->pose, view, b->M.nbones);
-        else memcpy(c->pose, b->pose, (size_t)b->M.nbones * 16 * sizeof(float));
-        c->posted = vblank;
-        if (!g_workers) cloth_run(c);
-        memcpy(c->shown, p6mcloth_offsets(c->s), (size_t)p6mcloth_nodes(cl) * 3 * sizeof(float));
-        if (g_workers) {
-            atomic_store_explicit(&c->busy, 1, memory_order_release);
-            pthread_mutex_lock(&g_job_mu);
-            g_job[g_job_head++ % CLOTHS] = c;
-            pthread_cond_signal(&g_job_cv);
-            pthread_mutex_unlock(&g_job_mu);
-        }
-    }
-    if (var->cloth < 0 || var->cloth_loose != loose) {
-        var->cloth = 0;
-        var->cloth_loose = loose;
-        for (uint32_t i = 0; i < var->nv && !var->cloth; i++)
-            var->cloth = p6mcloth_node_of(cl, var->src[i]) >= 0;
-        if (var->cloth) {
-            var->vc = realloc(var->vc, (size_t)var->nv * 8 * sizeof(float));
-            if (!var->vc) var->cloth = 0;
-        }
-    }
-    if (!var->cloth) return;
-    memcpy(var->vc, var->v, (size_t)var->nv * 8 * sizeof(float));
-    for (uint32_t i = 0; i < var->nv; i++) {
-        const int n = p6mcloth_node_of(cl, var->src[i]);
-        if (n >= 0) for (int k = 0; k < 3; k++) var->vc[8 * (size_t)i + k] += c->shown[3 * n + k];
-    }
-    var->mesh.v = var->vc;
-    var->mesh.uid = 0;
-}
-
 const pes6_ge_mesh *pes6_p6mbody_mesh_live(pes6_p6mbody *b, int node, uint64_t cat_bits,
                                            const uint8_t *state_vis, int anim, float time) {
     return pes6_p6mbody_mesh(b, node, pes6_ps2vis_live(cat_bits, state_vis), anim, time);
@@ -899,10 +667,7 @@ void psp_orig_player_state_near(void);
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static float g_rig[RIGS][RIG_FLOATS];
 static uint8_t g_rig_low[RIGS];      /* rig de modelo PSP de 13 huesos (LOD lejano) */
-static float g_view[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
-static float g_rig_view[RIGS][16];   /* la camara con la que el juego compuso cada rig */
 
-void pes6_p6mbody_set_view(const float view[16]) { memcpy(g_view, view, sizeof g_view); }
 static uint32_t g_rig_hash[RIGS];
 static unsigned g_nrig, g_next;
 static unsigned g_pushes, g_push_cur, g_push_peak;
@@ -959,7 +724,7 @@ static int live_rig_low(const float *live) {
     return 0;
 }
 
-static int find_rig(float out[RIG_FLOATS], float view[16], uint32_t *hash_out, uint32_t *ver_out,
+static int find_rig(float out[RIG_FLOATS], uint32_t *hash_out, uint32_t *ver_out,
                     int *low_out, int nweights) {
     const float *bones = NULL;
     (void)pes6_ge_bones(&bones);
@@ -980,7 +745,6 @@ static int find_rig(float out[RIG_FLOATS], float view[16], uint32_t *hash_out, u
         if (live && has_bone(live, B)) {
             const int low = live_rig_low(live);
             memcpy(out, live, RIG_FLOATS * 4);
-            memcpy(view, g_view, sizeof g_view);
             *hash_out = rig_hash_fn(live, low);
             *low_out = low;
             found = 1;
@@ -990,7 +754,6 @@ static int find_rig(float out[RIG_FLOATS], float view[16], uint32_t *hash_out, u
             const unsigned r = (last + k) % g_nrig;
             if (!has_bone(g_rig[r], B)) continue;
             memcpy(out, g_rig[r], RIG_FLOATS * 4);
-            memcpy(view, g_rig_view[r], sizeof g_view);
             *hash_out = g_rig_hash[r];
             *low_out = g_rig_low[r];
             last = r;
@@ -1125,7 +888,6 @@ static uint32_t push_rig(const float *r, int low13) {
     const uint32_t h = rig_hash_fn(r, low13);
     memset(g_rig[g_next], 0, sizeof g_rig[0]);
     memcpy(g_rig[g_next], r, nfl);
-    memcpy(g_rig_view[g_next], g_view, sizeof g_view);
     g_rig_hash[g_next] = h;
     g_rig_low[g_next] = (uint8_t)low13;
     g_pushes++;
@@ -1435,7 +1197,7 @@ static void report_lost(void) {
 static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr, int nweights,
                 const pes6_ge_mesh **mesh) {
     if (nweights < 1) return 0;
-    static float rig[RIG_FLOATS], rig_view[16];
+    static float rig[RIG_FLOATS];
     static uint32_t rig_h, rig_ver;
     static int rig_low;
     static int rig_ok;
@@ -1477,12 +1239,6 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
                     g_in_shirt, g_in_skin, g_in_nocolor, g_in_drawn, g_in_noplayer,
                     g_draw_player > 0 ? g_inner_color[g_draw_player] : 0);
         g_in_shirt = g_in_skin = g_in_nocolor = g_in_drawn = g_in_noplayer = 0;
-        const unsigned cloth_us = atomic_exchange_explicit(&g_cloth_us, 0, memory_order_relaxed);
-        if (cloth_us) {
-            if (pes6_ge_cloth_ready && pes6_ge_cloth_ready())
-                fprintf(stderr, "[p6mbody]   tela: en la GPU; la CPU gasta %u ms en decidir los pasos\n", cloth_us / 1000);
-            else fprintf(stderr, "[p6mbody]   tela: %u ms en %d hilo(s) aparte\n", cloth_us / 1000, g_workers);
-        }
         pieces = nomodel = novis = misses = 0;
         spent = 0;
         last_log = now;
@@ -1564,7 +1320,6 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
         const int live = g_pushes - rec.push < RIGS;
         if (live) {
             memcpy(rig, g_rig[rec.rig], RIG_FLOATS * 4);
-            memcpy(rig_view, g_rig_view[rec.rig], sizeof rig_view);
             rig_h = g_rig_hash[rec.rig];
             rig_low = g_rig_low[rec.rig];
         }
@@ -1572,7 +1327,7 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
         if (!live) { misses++; return 0; }
         rig_ok = 0;
     } else if (!rig_ok) {
-        if (!find_rig(rig, rig_view, &rig_h, &rig_ver, &rig_low, nweights)) { misses++; return 0; }
+        if (!find_rig(rig, &rig_h, &rig_ver, &rig_low, nweights)) { misses++; return 0; }
         rig_ok = 1;
     }
     uint8_t gk = 0, gloves = 0;
@@ -1614,7 +1369,6 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
     if (!bm) { nomodel++; return 0; }
     if (!bits) { novis++; psp_nobits++; return 0; }
     if (r.node == NODE_BOOTS) bits |= stud_cats();
-    const int loose = (bits >> 0x14) & 1;
     if (!p6mbody_any(bm, r.node, bits)) { psp_nopiece++; return 0; }
     static int split = -1;
     if (split < 0) split = getenv("PES6_BODY_ONE_MESH") == NULL;
@@ -1697,7 +1451,6 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
             ov->mesh.probe_out = &g_inner_color[player];
         }
     }
-    pes6_p6mbody_cloth(bm, out, cbits_state, loose, rig_view, now);
     clock_gettime(CLOCK_MONOTONIC, &t1);
     spent += (uint64_t)((t1.tv_sec - t0.tv_sec) * 1000000000ll + (t1.tv_nsec - t0.tv_nsec));
     drawn[slot].hash = key;

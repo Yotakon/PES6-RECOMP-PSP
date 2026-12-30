@@ -1,5 +1,7 @@
 # Fisica de camiseta y pantaloneta (cuerpos P6M)
 
+> **Retirada el 29/12/2026**: la física de camisetas ya no existe en el código. Este documento queda como registro.
+
 - Misma logica y valores que la vista previa aprobada: subdivision por punto medio, peso por altura
   (definido por nosotros), 1.7 Hz, amortiguacion 0.11, 14 cm, inercia 0.55, viento, aleteo, gravedad.
 - `runtime/common/p6mcloth.c`; se activa en `p6mbody.c` (uid 0: la malla movida no usa la ruta fija

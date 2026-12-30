@@ -126,7 +126,6 @@ add_executable(pes6
     ../common/p6mesh.c
     ../common/p6m_view.c
     ../common/p6mbody.c
-    ../common/p6mcloth.c
     ../common/ps2shadows.c
     ../common/p6m_import.c
     ../common/p6m.c
@@ -189,18 +188,17 @@ if(PES6_VULKAN)
         COMMAND ${SPV_COMPILE} "${COMMON}/shaders/ge.frag" -o "${SPV_DIR}/ge.frag.spv"
         COMMAND ${SPV_COMPILE} "${COMMON}/shaders/ov.vert" -o "${SPV_DIR}/ov.vert.spv"
         COMMAND ${SPV_COMPILE} "${COMMON}/shaders/ov.frag" -o "${SPV_DIR}/ov.frag.spv"
-        COMMAND ${SPV_COMPILE} "${COMMON}/shaders/cloth.comp" -o "${SPV_DIR}/cloth.comp.spv"
         COMMAND ${SPV_COMPILE} "${COMMON}/shaders/p2d.vert" -o "${SPV_DIR}/p2d.vert.spv"
         COMMAND ${SPV_COMPILE} "${COMMON}/shaders/p2df.vert" -o "${SPV_DIR}/p2df.vert.spv"
         COMMAND ${SPV_COMPILE} "${COMMON}/shaders/p3d.vert" -o "${SPV_DIR}/p3d.vert.spv"
         COMMAND ${SPV_COMPILE} "${COMMON}/shaders/p2d.frag" -o "${SPV_DIR}/p2d.frag.spv"
         COMMAND ${SPV_COMPILE} "${COMMON}/shaders/p2df.frag" -o "${SPV_DIR}/p2df.frag.spv"
         COMMAND python3 "${PES6_ROOT}/tools/spv2c.py" "${SPV_DIR}/ge.vert.spv" "${SPV_DIR}/ge.frag.spv"
-                "${SPV_DIR}/ov.vert.spv" "${SPV_DIR}/ov.frag.spv" "${SPV_DIR}/cloth.comp.spv"
+                "${SPV_DIR}/ov.vert.spv" "${SPV_DIR}/ov.frag.spv"
                 "${SPV_DIR}/p2d.vert.spv" "${SPV_DIR}/p2d.frag.spv" "${SPV_DIR}/p2df.vert.spv" "${SPV_DIR}/p2df.frag.spv" "${SPV_DIR}/p3d.vert.spv"
                 "${SPV_DIR}/ge_vk_spv.h"
         DEPENDS "${COMMON}/shaders/ge.vert" "${COMMON}/shaders/ge.frag" "${COMMON}/shaders/ov.vert"
-                "${COMMON}/shaders/ov.frag" "${COMMON}/shaders/cloth.comp" "${PES6_ROOT}/tools/spv2c.py"
+                "${COMMON}/shaders/ov.frag" "${PES6_ROOT}/tools/spv2c.py"
                 "${COMMON}/shaders/p2d.vert" "${COMMON}/shaders/p2d.frag" "${COMMON}/shaders/p2df.vert" "${COMMON}/shaders/p2df.frag" "${COMMON}/shaders/p3d.vert"
         COMMENT "GE shaders -> SPIR-V")
     add_custom_target(ge_shaders DEPENDS "${SPV_DIR}/ge_vk_spv.h")
@@ -234,7 +232,7 @@ endif()
 set_source_files_properties(../common/ge.c ../common/mpeg.c ../common/atrac.c ../common/audio.c
     PROPERTIES COMPILE_OPTIONS "-O2;-Wall;-Wextra")
 # Mallas/cuerpos/tela P6M: mismo nivel que Android (-O2).
-set_source_files_properties(../common/p6mcloth.c ../common/p6mbody.c ../common/stadiums.c
+set_source_files_properties(../common/p6mbody.c ../common/stadiums.c
     ../common/faces.c ../common/balls.c ../common/ps2shadows.c PROPERTIES COMPILE_OPTIONS "-O2")
 
 # Instrumented build: records function entries, interior marks and loop
