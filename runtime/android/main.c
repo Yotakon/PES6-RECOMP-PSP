@@ -3821,9 +3821,10 @@ void android_main(struct android_app *app) {
     if (freopen(path, "w", stderr)) setvbuf(stderr, logbuf, _IOFBF, sizeof logbuf);
     pes6_crash_init();                           /* una señal fatal deja la pila en pes6.log */
     pes6_watchdog_init(&g_frames);               /* y un bloqueo de 3 s, la pila de cada hilo */
-    pes6_prof_init();
     LOGI("data directory: %s", dir);
     load_env(dir);
+    pes6_prof_init();                            /* despues de env.txt: PES6_PROF=0 */
+    pes6_prof_thread();                          /* el hilo del juego; el del GE se apunta solo */
     layout_load(dir);
     {   /* the port's own screens in the phone's language (lang.h) */
         char lang[3] = { 0 };

@@ -65,7 +65,7 @@ add_executable(pes6
     input.c
     bot.c
     rbprobe.c
-    ../common/ge.c
+    ../common/ge.c ../common/prof.c
     ../common/mpeg.c
     ../common/atrac.c
     ../common/h264.c

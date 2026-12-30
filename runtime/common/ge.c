@@ -1923,6 +1923,7 @@ static inline void cpu_pause(void) {
 #endif
 }
 
+#include "prof.h"
 static void *ge_thread(void *arg) {
     (void)arg;
     /* Timers and ^C belong to the game's thread (the report reads the guest as it stands). */
@@ -1932,6 +1933,7 @@ static void *ge_thread(void *arg) {
     sigdelset(&all, SIGFPE); sigdelset(&all, SIGABRT);
     sigdelset(&all, SIGUSR2);           /* la pila que pide el vigilante (crash.c) */
     pthread_sigmask(SIG_BLOCK, &all, NULL);
+    pes6_prof_thread();
     if (T.start) T.start();
     for (;;) {
         uint32_t tail = atomic_load_explicit(&T.tail, memory_order_relaxed);

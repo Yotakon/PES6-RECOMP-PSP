@@ -6,6 +6,7 @@
 #include "prof.h"
 #include <dlfcn.h>
 #include <link.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdatomic.h>
 #include <stdint.h>
@@ -13,9 +14,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/syscall.h>
-#include <sys/time.h>
+#include <time.h>
 #include <ucontext.h>
 #include <unistd.h>
+#ifndef sigev_notify_thread_id
+#define sigev_notify_thread_id _sigev_un._tid
+#endif
 
 #define PROF_MAX 32768
 typedef struct { uintptr_t pc, lr; int tid; } sample;
@@ -42,6 +46,25 @@ static void on_prof(int sig, siginfo_t *si, void *ctx) {
     if (i < PROF_MAX) g_buf[b][i] = (sample){ pc, lr, (int)syscall(SYS_gettid) };
 }
 
+/* Cada hilo tiene su temporizador sobre su propio reloj de CPU, y la señal le llega a él. Con uno solo
+ * para el proceso (ITIMER_PROF) las muestras de un hilo que la bloquea caian en otro (v1.1.96). */
+void pes6_prof_thread(void) {
+    if (!g_on) return;
+    sigset_t s;
+    sigemptyset(&s);
+    sigaddset(&s, SIGPROF);
+    pthread_sigmask(SIG_UNBLOCK, &s, NULL);
+    struct sigevent ev;
+    memset(&ev, 0, sizeof ev);
+    ev.sigev_notify = SIGEV_THREAD_ID;
+    ev.sigev_signo = SIGPROF;
+    ev.sigev_notify_thread_id = (int)syscall(SYS_gettid);
+    timer_t t;
+    const struct itimerspec it = { { 0, 4000000 }, { 0, 4000000 } };
+    if (timer_create(CLOCK_THREAD_CPUTIME_ID, &ev, &t) || timer_settime(t, 0, &it, NULL))
+        fprintf(stderr, "[prof] el hilo %d se queda sin muestrear\n", ev.sigev_notify_thread_id);
+}
+
 void pes6_prof_init(void) {
     const char *e = getenv("PES6_PROF");
     if (e && *e == '0') return;
@@ -51,10 +74,8 @@ void pes6_prof_init(void) {
     sa.sa_flags = SA_SIGINFO | SA_RESTART;
     sigemptyset(&sa.sa_mask);
     if (sigaction(SIGPROF, &sa, NULL)) return;
-    const struct itimerval it = { { 0, 4000 }, { 0, 4000 } };
-    if (setitimer(ITIMER_PROF, &it, NULL)) return;
     g_on = 1;
-    fprintf(stderr, "[prof] on: una muestra cada 4 ms de CPU, en partido\n");
+    fprintf(stderr, "[prof] on: una muestra cada 4 ms de CPU de cada hilo, en partido\n");
 }
 
 static int cmp(const void *a, const void *b) {
