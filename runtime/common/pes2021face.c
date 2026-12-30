@@ -44,7 +44,16 @@
 #define SXZ_DEF 0.94f
 #define DOWN_DEF 16.0f
 #define PITCH_DEF 0.0f   /* medido contra la cara del juego: con 8 miraba ~8 grados arriba */
+#define NUCA_REDONDEO 6.9f
+#define NUCA_REDONDEO_H 16.6f
+#define CUELLO_SOLAPE 0.3f   /* unidades ARO que el borde de la cabeza baja dentro del cuello */
+#define TONO_FRANJA 12.0f    /* altura en la que la textura de la cara llega al color de la costura */
 #define CUELLO_MEZCLA 12.0f
+/* Nuca: angulo desde atras (rad) entero hasta ANG0 y nulo en ANG1; altura entera hasta Y0, nula en Y1. */
+#define NUCA_ANG0 0.79f
+#define NUCA_ANG1 1.40f
+#define NUCA_Y0 715.0f
+#define NUCA_Y1 735.0f
 #define BX_DEF (-0.002f)
 #define BY_DEF 670.576f
 #define BZ_DEF 0.721f
@@ -52,12 +61,13 @@
 
 /* Aro del cuello. Puntos 0, 1, 2 y 9 (garganta): los vertices que comparten la cara y el cuerpo del
  * PSP, leidos del dibujo del juego; con los de Nico la cara quedaba 0.7 u mas arriba y se veia un
- * hueco bajo la barbilla. */
+ * hueco bajo la barbilla. Puntos 4 a 7 (atras): tambien medidos en el dibujo del cuerpo (dos
+ * jugadores, z 28.25 y 19.62); con los de Nico (27.815, 19.35) quedaba un escalon en la nuca. */
 static const float ARO_NICO[10][3] = {
     { -7.02f, 656.212f, -25.55f }, { 7.02f, 656.212f, -25.55f },
     { 19.552f, 664.695f, -10.038f }, { 25.173f, 671.898f, 3.386f },
-    { 19.124f, 673.946f, 19.350f }, { 9.287f, 673.946f, 27.815f },
-    { -9.287f, 673.946f, 27.815f }, { -19.124f, 673.946f, 19.350f },
+    { 19.124f, 673.946f, 19.62f }, { 9.287f, 673.946f, 28.25f },
+    { -9.287f, 673.946f, 28.25f }, { -19.124f, 673.946f, 19.62f },
     { -25.173f, 671.898f, 3.386f }, { -19.552f, 664.695f, -10.038f },
 };
 
@@ -588,15 +598,15 @@ static void line_interp(const float *x, const float *y, int n, float q, float *o
 /* Pieza de nuca del PSP (los 56 triangulos que el juego oculta al poner una cabeza propia), en
  * coordenadas de la cabeza: es la forma del cuello por encima de la costura. */
 static const float NUCA_PSP[56][3][3] = {
-    {{-19.124f,673.946f,19.350f},{-20.529f,688.286f,23.038f},{-9.287f,673.946f,27.815f}},
-    {{-20.529f,688.286f,23.038f},{-9.287f,673.946f,27.815f},{-10.326f,686.634f,31.383f}},
-    {{-9.287f,673.946f,27.815f},{-10.326f,686.634f,31.383f},{9.287f,673.946f,27.815f}},
-    {{-10.326f,686.634f,31.383f},{9.287f,673.946f,27.815f},{10.326f,686.634f,31.383f}},
-    {{9.287f,673.946f,27.815f},{10.326f,686.634f,31.383f},{9.287f,673.946f,27.815f}},
-    {{10.326f,686.634f,31.383f},{9.287f,673.946f,27.815f},{20.529f,688.286f,23.039f}},
-    {{9.287f,673.946f,27.815f},{20.529f,688.286f,23.039f},{19.124f,673.946f,19.350f}},
-    {{20.529f,688.286f,23.039f},{19.124f,673.946f,19.350f},{25.112f,690.004f,9.131f}},
-    {{19.124f,673.946f,19.350f},{25.112f,690.004f,9.131f},{25.173f,671.898f,3.386f}},
+    {{-19.124f,673.946f,19.62f},{-20.529f,688.286f,23.038f},{-9.287f,673.946f,28.25f}},
+    {{-20.529f,688.286f,23.038f},{-9.287f,673.946f,28.25f},{-10.326f,686.634f,31.383f}},
+    {{-9.287f,673.946f,28.25f},{-10.326f,686.634f,31.383f},{9.287f,673.946f,28.25f}},
+    {{-10.326f,686.634f,31.383f},{9.287f,673.946f,28.25f},{10.326f,686.634f,31.383f}},
+    {{9.287f,673.946f,28.25f},{10.326f,686.634f,31.383f},{9.287f,673.946f,28.25f}},
+    {{10.326f,686.634f,31.383f},{9.287f,673.946f,28.25f},{20.529f,688.286f,23.039f}},
+    {{9.287f,673.946f,28.25f},{20.529f,688.286f,23.039f},{19.124f,673.946f,19.62f}},
+    {{20.529f,688.286f,23.039f},{19.124f,673.946f,19.62f},{25.112f,690.004f,9.131f}},
+    {{19.124f,673.946f,19.62f},{25.112f,690.004f,9.131f},{25.173f,671.898f,3.386f}},
     {{25.112f,690.004f,9.131f},{25.173f,671.898f,3.386f},{26.700f,690.665f,-3.991f}},
     {{25.173f,671.898f,3.386f},{26.700f,690.665f,-3.991f},{19.552f,664.695f,-10.038f}},
     {{31.588f,709.432f,-7.075f},{31.588f,709.432f,-7.075f},{33.604f,719.608f,-4.777f}},
@@ -642,8 +652,8 @@ static const float NUCA_PSP[56][3][3] = {
     {{-34.765f,712.670f,13.001f},{-26.578f,706.260f,27.694f},{-25.112f,690.004f,9.131f}},
     {{-26.578f,706.260f,27.694f},{-25.112f,690.004f,9.131f},{-20.529f,688.286f,23.038f}},
     {{-25.112f,690.004f,9.131f},{-20.529f,688.286f,23.038f},{-25.112f,690.004f,9.131f}},
-    {{-20.529f,688.286f,23.038f},{-25.112f,690.004f,9.131f},{-19.124f,673.946f,19.350f}},
-    {{-25.112f,690.004f,9.131f},{-19.124f,673.946f,19.350f},{-25.173f,671.898f,3.386f}},
+    {{-20.529f,688.286f,23.038f},{-25.112f,690.004f,9.131f},{-19.124f,673.946f,19.62f}},
+    {{-25.112f,690.004f,9.131f},{-19.124f,673.946f,19.62f},{-25.173f,671.898f,3.386f}},
 };
 
 /* Radio de la nuca del juego a la altura y en el angulo th (el impacto mas interior: no la oreja). */
@@ -778,7 +788,12 @@ static void alinea_cuello_al_aro(Pieces *L, unsigned char **movidos) {
                 const float w = t * t * (3.0f - 2.0f * t);
                 const float k = 1.0f - w;
                 const int afecta = (k > 1e-6f && s > -0.05f);   /* solo la franja de la union */
-                if (!afecta && !mask[v]) continue;
+                /* atras, por encima de la franja: la nuca de la cabeza no puede quedar metida respecto a
+                 * la del juego (se veia un escalon sobre el cuello); solo sale, nunca entra */
+                float atras = clampf((NUCA_ANG1 - fabsf(th)) / (NUCA_ANG1 - NUCA_ANG0), 0.0f, 1.0f) *
+                              clampf((NUCA_Y1 - p->P[v].y) / (NUCA_Y1 - NUCA_Y0), 0.0f, 1.0f) *
+                              (s > -0.05f ? 1.0f : 0.0f);
+                if (!afecta && !mask[v] && atras <= 0.0f) continue;
                 const float r = hypotf(p->P[v].x - cx, p->P[v].z - cz);
                 float nx = p->P[v].x, ny = p->P[v].y, nz = p->P[v].z;
                 if (afecta) {
@@ -788,6 +803,24 @@ static void alinea_cuello_al_aro(Pieces *L, unsigned char **movidos) {
                     if (radio_nuca(th, ny, cx, cz, &rs)) rn = r + k * (rs - r);
                     nx = cx + rn * sinf(th);
                     nz = cz + rn * cosf(th);
+                }
+                if (atras > 0.0f) {
+                    float rs, rn = hypotf(nx - cx, nz - cz);
+                    if (radio_nuca(th, ny, cx, cz, &rs) && rs > rn) {
+                        rn += (rs - rn) * atras;
+                        nx = cx + rn * sinf(th);
+                        nz = cz + rn * cosf(th);
+                    }
+                }
+                /* redondeo de la nuca: por encima del aro el perfil sigue la inclinacion del cuello y
+                 * vuelve poco a poco a la del craneo, sin esquina en la union (maximo ~1 unidad) */
+                if (atras > 0.0f && !mask[v]) {
+                    const float h = (ny - ARO_NICO[5][1]) / NUCA_REDONDEO_H;
+                    if (h > 0.0f && h < 1.0f) {
+                        const float rn = hypotf(nx - cx, nz - cz) - NUCA_REDONDEO * h * (1.0f - h) * (1.0f - h) * atras;
+                        nx = cx + rn * sinf(th);
+                        nz = cz + rn * cosf(th);
+                    }
                 }
                 if (mask[v]) {
                     float bt = 0, by = 0; int found = 0;
@@ -807,7 +840,7 @@ static void alinea_cuello_al_aro(Pieces *L, unsigned char **movidos) {
                     }
                     if (found) {
                         nx = cx + bt * sinf(th);
-                        ny = by;
+                        ny = by - CUELLO_SOLAPE;   /* entra un pelo en el cuello: sin rendijas */
                         nz = cz + bt * cosf(th);
                     }
                 }
@@ -849,7 +882,7 @@ static void alinea_cuello_al_aro(Pieces *L, unsigned char **movidos) {
                 if (found) {
                     nborde++;
                     const float r = hypotf(p->P[v].x - cx, p->P[v].z - cz);
-                    hueco = fmaxf(hueco, hypotf(r - bt, p->P[v].y - by));
+                    hueco = fmaxf(hueco, hypotf(r - bt, p->P[v].y - (by - CUELLO_SOLAPE)));
                 }
             }
             free(mask); free(bd);
@@ -958,15 +991,129 @@ static int color_cuello(const Pieces *L, const p21_image *im, uint8_t rgb[3], ui
     return 1;
 }
 
+/* La textura de la cara, junto a la costura, pasa poco a poco al mismo color que faces.c pone en la
+ * ultima fila del cuello del cuerpo (la costura medida, interpolada entre puntos del aro). Se corrige
+ * el tono (ganancia por angulo, color medio del borde), no el detalle. */
+static void iguala_textura_al_cuello(const Pieces *L, p21_image *im, uint8_t costura[9][4]) {
+    static const int punto[10] = { 1, 2, 3, 4, 5, 6, 7, 8, 4, 0 };   /* columna de costura de cada vertice */
+    enum { NB = 360, V = 6 };
+    float cx = 0.0f, zmin = 1e9f, zmax = -1e9f;
+    for (int i = 0; i < 10; i++) { cx += ARO_NICO[i][0]; zmin = fminf(zmin, ARO_NICO[i][2]); zmax = fmaxf(zmax, ARO_NICO[i][2]); }
+    cx /= 10.0f; const float cz = 0.5f * (zmin + zmax);
+    double sum[NB][3] = { { 0 } }, n[NB] = { 0 };
+    for (int i = 0; i < L->n; i++) {
+        const Piece *p = &L->v[i];
+        if (strcmp(p->tipo, "piel")) continue;
+        int nb = 0; EdgeCnt *bd = boundary_edges(p, &nb);
+        for (int e = 0; e < nb; e++) {
+            const p21_v3 A = p->P[bd[e].a], B = p->P[bd[e].b];
+            if (fabsf(A.y - y_corte_nico(A.z)) > 0.5f || fabsf(B.y - y_corte_nico(B.z)) > 0.5f) continue;
+            const p21_v2 ua = p->U[bd[e].a], ub = p->U[bd[e].b];
+            for (int m = 0; m < 64; m++) {
+                const float t = ((float)m + 0.5f) / 64.0f;
+                const float th = atan2f(A.x + t*(B.x-A.x) - cx, A.z + t*(B.z-A.z) - cz);
+                int k = (int)((th + (float)M_PI) / (2.0f * (float)M_PI) * NB); k = (k % NB + NB) % NB;
+                int x = (int)((ua.u + t*(ub.u-ua.u)) * (float)im->w), y = (int)((ua.v + t*(ub.v-ua.v)) * (float)im->h);
+                x = x < 0 ? 0 : x >= im->w ? im->w - 1 : x; y = y < 0 ? 0 : y >= im->h ? im->h - 1 : y;
+                const uint8_t *px = im->rgba + ((size_t)y * im->w + x) * 4;
+                for (int c = 0; c < 3; c++) sum[k][c] += px[c];
+                n[k] += 1;
+            }
+        }
+        free(bd);
+    }
+    float g[NB][3];
+    for (int k = 0; k < NB; k++) {
+        const float th = -(float)M_PI + (k + 0.5f) * 2.0f * (float)M_PI / NB, dx = sinf(th), dz = cosf(th);
+        float T[3] = { 0 }, bt = 1e30f;
+        for (int a = 0; a < 10; a++) {
+            const float *p1 = ARO_NICO[a], *p2 = ARO_NICO[(a + 1) % 10];
+            const float a0 = p1[0] - cx, a1 = p1[2] - cz, e0 = p2[0] - p1[0], e1 = p2[2] - p1[2], den = dx * e1 - dz * e0;
+            if (fabsf(den) < 1e-12f) continue;
+            const float tt = (a0 * e1 - a1 * e0) / den, ss = (a0 * dz - a1 * dx) / den;
+            if (tt > 0.0f && ss >= -1e-6f && ss <= 1.0f + 1e-6f && tt < bt) {
+                bt = tt;
+                for (int c = 0; c < 3; c++) T[c] = costura[punto[a]][c] + ss * ((float)costura[punto[(a + 1) % 10]][c] - (float)costura[punto[a]][c]);
+            }
+        }
+        double s3[3] = { 0 }, m = 0;
+        for (int d = -V; d <= V; d++) { const int q = (k + d + NB) % NB; for (int c = 0; c < 3; c++) s3[c] += sum[q][c]; m += n[q]; }
+        for (int c = 0; c < 3; c++) g[k][c] = m > 0 && s3[c] > 0 && bt < 1e29f ? (float)(T[c] / (s3[c] / m)) : 1.0f;
+    }
+    /* ganancia por texel: se rasterizan los triangulos de piel en el espacio UV */
+    const size_t nt = (size_t)im->w * im->h;
+    float *gm = (float *)malloc(nt * 3 * sizeof(float));
+    uint8_t *hay = (uint8_t *)calloc(nt, 1);
+    if (!gm || !hay) { free(gm); free(hay); return; }
+    for (int i = 0; i < L->n; i++) {
+        const Piece *p = &L->v[i];
+        if (strcmp(p->tipo, "piel")) continue;
+        for (int t = 0; t < p->nt; t++) {
+            const uint32_t *ix = &p->I[3 * t];
+            float X[3], Y[3];
+            for (int j = 0; j < 3; j++) { X[j] = p->U[ix[j]].u * im->w; Y[j] = p->U[ix[j]].v * im->h; }
+            const float den = (Y[1]-Y[2])*(X[0]-X[2]) + (X[2]-X[1])*(Y[0]-Y[2]);
+            if (fabsf(den) < 1e-9f) continue;
+            const int x0 = (int)fmaxf(0, floorf(fminf(X[0], fminf(X[1], X[2])))), x1 = (int)fminf(im->w - 1, ceilf(fmaxf(X[0], fmaxf(X[1], X[2]))));
+            const int y0 = (int)fmaxf(0, floorf(fminf(Y[0], fminf(Y[1], Y[2])))), y1 = (int)fminf(im->h - 1, ceilf(fmaxf(Y[0], fmaxf(Y[1], Y[2]))));
+            for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
+                const float px = x + 0.5f, py = y + 0.5f;
+                const float l0 = ((Y[1]-Y[2])*(px-X[2]) + (X[2]-X[1])*(py-Y[2])) / den;
+                const float l1 = ((Y[2]-Y[0])*(px-X[2]) + (X[0]-X[2])*(py-Y[2])) / den, l2 = 1.0f - l0 - l1;
+                if (l0 < -0.001f || l1 < -0.001f || l2 < -0.001f) continue;
+                const float qx = l0*p->P[ix[0]].x + l1*p->P[ix[1]].x + l2*p->P[ix[2]].x;
+                const float qy = l0*p->P[ix[0]].y + l1*p->P[ix[1]].y + l2*p->P[ix[2]].y;
+                const float qz = l0*p->P[ix[0]].z + l1*p->P[ix[1]].z + l2*p->P[ix[2]].z;
+                const float h = clampf((qy - y_corte_nico(qz)) / TONO_FRANJA, 0.0f, 1.0f);
+                const float w = 1.0f - h * h * (3.0f - 2.0f * h);
+                const float u = (atan2f(qx - cx, qz - cz) + (float)M_PI) / (2.0f * (float)M_PI) * NB - 0.5f;
+                const int k0 = ((int)floorf(u) % NB + NB) % NB, k1 = (k0 + 1) % NB;
+                const float f = u - floorf(u);
+                const size_t o = (size_t)y * im->w + x;
+                for (int c = 0; c < 3; c++) gm[3*o+c] = 1.0f + w * (g[k0][c] * (1 - f) + g[k1][c] * f - 1.0f);
+                hay[o] = 1;
+            }
+        }
+        /* */
+    }
+    for (int it = 0; it < 4; it++) {                    /* margen para el filtrado en los bordes de la isla */
+        for (int y = 0; y < im->h; y++) for (int x = 0; x < im->w; x++) {
+            const size_t o = (size_t)y * im->w + x;
+            if (hay[o]) continue;
+            static const int d[4][2] = { {1,0},{-1,0},{0,1},{0,-1} };
+            for (int j = 0; j < 4; j++) {
+                const int ax = x + d[j][0], ay = y + d[j][1];
+                if (ax < 0 || ay < 0 || ax >= im->w || ay >= im->h) continue;
+                const size_t q = (size_t)ay * im->w + ax;
+                if (hay[q] != 1) continue;
+                memcpy(&gm[3*o], &gm[3*q], 3 * sizeof(float)); hay[o] = 2; break;
+            }
+        }
+        for (size_t o = 0; o < nt; o++) if (hay[o] == 2) hay[o] = 1;
+    }
+    for (size_t o = 0; o < nt; o++) if (hay[o]) for (int c = 0; c < 3; c++) {
+        const float v = im->rgba[4*o+c] * gm[3*o+c] + 0.5f;
+        im->rgba[4*o+c] = (uint8_t)(v > 255.0f ? 255.0f : v);
+    }
+    free(gm); free(hay);
+}
+
 /* ---- tabla de morphs y empaquetado ---------------------------------------------------- */
 /* Una entrada por hueso de la cara: hay caras con mas huesos que entradas en P21_MORPHS. */
-typedef struct { int n; float (*t)[15][3]; } MorphTable;
+/* jaw: hueso skf_jaw; diente_y: cuanto baja el labio inferior en cada gesto. */
+typedef struct { int n; float (*t)[15][3]; int jaw; float diente_y[15]; } MorphTable;
 
 static int morph_table_init(MorphTable *mt, const p21_fmdl *face) {
     mt->n = 0;
     mt->t = calloc(face->nbones > 0 ? (size_t)face->nbones : 1, sizeof *mt->t);
     if (!mt->t) return -1;
     mt->n = face->nbones;
+    mt->jaw = -1;
+    for (int b = 0; b < face->nbones; b++)
+        if (!strcmp(face->bones[b].name, "skf_jaw")) mt->jaw = b;
+    for (int k = 0; k < P21_MORPHS_COUNT; k++)
+        if (!strcmp(P21_MORPHS[k].bone, "skf_lip_b_c"))
+            for (int g = 0; g < 15; g++) mt->diente_y[g] = P21_MORPHS[k].t[g][1];
     for (int b = 0; b < face->nbones; b++)
         for (int k = 0; k < P21_MORPHS_COUNT; k++)
             if (!strcmp(face->bones[b].name, P21_MORPHS[k].bone)) {
@@ -988,6 +1135,12 @@ static void piece_morph_pre(const Piece *p, const MorphTable *mt, float pitch, f
             const float wb = w[b];
             if (wb == 0.0f) continue;
             for (int g = 0; g < 15; g++) for (int c = 0; c < 3; c++) drt[g][c] += wb * mt->t[b][g][c];
+            /* los dientes de abajo bajan con el labio inferior, como en la boca del juego: con
+             * el recorrido de la piel del menton se quedaban arriba y tapaban la boca abierta */
+            if (b == mt->jaw && !strcmp(p->tipo, "oral"))
+                for (int g = 0; g < 15; g++)
+                    if (mt->t[b][g][1] > 0.0f && mt->diente_y[g] > mt->t[b][g][1])
+                        drt[g][1] += wb * (mt->diente_y[g] - mt->t[b][g][1]);
         }
         for (int g = 0; g < 15; g++) {
             const float bx = drt[g][2] / 16.0f;
@@ -2016,7 +2169,10 @@ int pes6_pes2021face_convert_mod(const char *mod_root, const char *out_file,
     M.profile = P6M_PROFILE_FULL;
     snprintf(M.source, sizeof M.source, "pes2021face:%s",
              strrchr(out_file, '/') ? strrchr(out_file, '/') + 1 : out_file);
-    if (color_cuello(&L, &skin_im, M.neck_rgb, M.neck_seam)) M.neck_rgb[3] = 1;
+    if (color_cuello(&L, &skin_im, M.neck_rgb, M.neck_seam)) {
+        M.neck_rgb[3] = 1;
+        iguala_textura_al_cuello(&L, &skin_im, M.neck_seam);
+    }
     uint32_t vo = 0, io = 0;
     for (int i = 0; i < nfp; i++) {
         const FinalPiece *fp = &fps[i];
