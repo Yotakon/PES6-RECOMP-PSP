@@ -42,6 +42,11 @@ static PFN_vkDestroyPipelineCache pf_vkDestroyPipelineCache;
 static PFN_vkAllocateCommandBuffers pf_vkAllocateCommandBuffers;
 static PFN_vkAllocateDescriptorSets pf_vkAllocateDescriptorSets;
 static PFN_vkFreeDescriptorSets pf_vkFreeDescriptorSets;
+static PFN_vkCreateQueryPool pf_vkCreateQueryPool;
+static PFN_vkCmdResetQueryPool pf_vkCmdResetQueryPool;
+static PFN_vkCmdWriteTimestamp pf_vkCmdWriteTimestamp;
+static PFN_vkGetQueryPoolResults pf_vkGetQueryPoolResults;
+static unsigned g_perf_idle;                /* vkQueueWaitIdle, para [vkperf] */
 static PFN_vkAllocateMemory pf_vkAllocateMemory;
 static PFN_vkBeginCommandBuffer pf_vkBeginCommandBuffer;
 static PFN_vkBindBufferMemory pf_vkBindBufferMemory;
@@ -131,6 +136,10 @@ static PFN_vkWaitForFences pf_vkWaitForFences;
 #define vkAllocateCommandBuffers pf_vkAllocateCommandBuffers
 #define vkAllocateDescriptorSets pf_vkAllocateDescriptorSets
 #define vkFreeDescriptorSets pf_vkFreeDescriptorSets
+#define vkCreateQueryPool pf_vkCreateQueryPool
+#define vkCmdResetQueryPool pf_vkCmdResetQueryPool
+#define vkCmdWriteTimestamp pf_vkCmdWriteTimestamp
+#define vkGetQueryPoolResults pf_vkGetQueryPoolResults
 #define vkAllocateMemory pf_vkAllocateMemory
 #define vkBeginCommandBuffer pf_vkBeginCommandBuffer
 #define vkBindBufferMemory pf_vkBindBufferMemory
@@ -206,7 +215,7 @@ static PFN_vkWaitForFences pf_vkWaitForFences;
 #define vkMapMemory pf_vkMapMemory
 #define vkQueuePresentKHR pf_vkQueuePresentKHR
 #define vkQueueSubmit pf_vkQueueSubmit
-#define vkQueueWaitIdle pf_vkQueueWaitIdle
+#define vkQueueWaitIdle(q) (g_perf_idle++, pf_vkQueueWaitIdle(q))
 #define vkResetCommandPool pf_vkResetCommandPool
 #define vkResetCommandBuffer pf_vkResetCommandBuffer
 #define vkResetFences pf_vkResetFences
@@ -233,6 +242,10 @@ static void vk_resolve(VkInstance inst) {
     pf_vkAllocateCommandBuffers = (PFN_vkAllocateCommandBuffers)pf_gipa(inst, "vkAllocateCommandBuffers");
     pf_vkAllocateDescriptorSets = (PFN_vkAllocateDescriptorSets)pf_gipa(inst, "vkAllocateDescriptorSets");
     pf_vkFreeDescriptorSets = (PFN_vkFreeDescriptorSets)pf_gipa(inst, "vkFreeDescriptorSets");
+    pf_vkCreateQueryPool = (PFN_vkCreateQueryPool)pf_gipa(inst, "vkCreateQueryPool");
+    pf_vkCmdResetQueryPool = (PFN_vkCmdResetQueryPool)pf_gipa(inst, "vkCmdResetQueryPool");
+    pf_vkCmdWriteTimestamp = (PFN_vkCmdWriteTimestamp)pf_gipa(inst, "vkCmdWriteTimestamp");
+    pf_vkGetQueryPoolResults = (PFN_vkGetQueryPoolResults)pf_gipa(inst, "vkGetQueryPoolResults");
     pf_vkAllocateMemory = (PFN_vkAllocateMemory)pf_gipa(inst, "vkAllocateMemory");
     pf_vkBeginCommandBuffer = (PFN_vkBeginCommandBuffer)pf_gipa(inst, "vkBeginCommandBuffer");
     pf_vkBindBufferMemory = (PFN_vkBindBufferMemory)pf_gipa(inst, "vkBindBufferMemory");
@@ -1492,6 +1505,8 @@ static int vk_init_frames(void) {
     return 0;
 }
 
+#include "ge_vk_perf.h"
+
 static int g_gl_timing;                       /* defined with PES6_GL_TIMING below */
 static uint64_t g_gl_ns[6];
 static inline uint64_t gl_now(void);
@@ -1517,6 +1532,7 @@ static void vk_frame_ready(void) {
     vkWaitForFences(G.dev, 1, &f->fence, VK_TRUE, UINT64_MAX);
     __atomic_fetch_add(&g_wait_gpu_ns, wait_clock() - fence0, __ATOMIC_RELAXED);
     if (_w) g_gl_ns[5] += gl_now() - _w;          /* waiting for the GPU: the frame is GPU-bound */
+    perf_collect(G.fidx, g_wait_gpu_ns, g_wait_screen_ns, G.draws, g_perf_idle);
     if (f->up_open) vk_up_flush();
     vkResetCommandPool(G.dev, f->pool, 0);
     f->up_open = 0;
@@ -1624,6 +1640,7 @@ int pes6_ge_gl_enable(int scale) {
     di.pEnabledFeatures = &en;
     VKOK(vkCreateDevice(G.phys, &di, NULL, &G.dev));
     vkGetDeviceQueue(G.dev, G.qfam, 0, &G.queue);
+    perf_init(qp[G.qfam].timestampValidBits, props.limits.timestampPeriod);
 
     /* the one render pass: colour + depth, loaded and stored, always in their attachment layouts */
     VkAttachmentDescription at[2] = { { 0 }, { 0 } };
@@ -2017,6 +2034,7 @@ typedef struct {
 static void vk_end_pass(VkCommandBuffer cb, vk_rs *rs) {
     if (!rs->tgt) return;
     vkCmdEndRenderPass(cb);
+    perf_end(cb);
     rs->tgt = 0; rs->pipe = VK_NULL_HANDLE; rs->set = VK_NULL_HANDLE; rs->xoff = ~0u;
 }
 
@@ -2051,6 +2069,7 @@ static void p2d_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
         VkRenderPassBeginInfo bi = { VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO };
         bi.renderPass = G.rpv[v]; bi.framebuffer = tg->fb; bi.renderArea.extent.width = (uint32_t)tg->w; bi.renderArea.extent.height = (uint32_t)tg->h;
         bi.clearValueCount = 2; bi.pClearValues = cv;
+        perf_pass(cb, v);
         vkCmdBeginRenderPass(cb, &bi, VK_SUBPASS_CONTENTS_INLINE);
         B3.valid = 0;
         rs->tgt = cmd->st.fbo;
@@ -2099,6 +2118,7 @@ static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
         VkRenderPassBeginInfo bi = { VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO };
         bi.renderPass = G.rpv[v]; bi.framebuffer = tg->fb; bi.renderArea.extent.width = (uint32_t)tg->w; bi.renderArea.extent.height = (uint32_t)tg->h;
         bi.clearValueCount = 2; bi.pClearValues = cv;
+        perf_pass(cb, v);
         vkCmdBeginRenderPass(cb, &bi, VK_SUBPASS_CONTENTS_INLINE);
         rs->tgt = st->fbo;
         VkDeviceSize off = rs->vbase;
@@ -2160,7 +2180,7 @@ static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
     }
     VkPipeline p = vk_pipeline(&k);
     if (!p) return;
-    if (p != rs->pipe) { if (cmd->p6m) g_vk_p6m_pipe++; vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p); rs->pipe = p; }
+    if (p != rs->pipe) { if (cmd->p6m) g_vk_p6m_pipe++; vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p); rs->pipe = p; VKP.pipes++; }
     VkViewport vp = { 0, 0, (float)(st->wide * s), (float)(272 * s), 0.0f, 1.0f };
     if (!rs->have_vp || memcmp(&rs->vp, &vp, sizeof vp)) { if (cmd->p6m) g_vk_p6m_vp++; vkCmdSetViewport(cb, 0, 1, &vp); rs->vp = vp; rs->have_vp = 1; }
     VkRect2D sc;
@@ -2186,6 +2206,7 @@ static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
         if (cmd->p6m) g_vk_p6m_set++;
         vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, G.pl, 0, 1, &ds, 1, &xoff);
         rs->set = ds; rs->xoff = xoff;
+        VKP.sets++;
     }
     if (!rs->have_pc || memcmp(&rs->pc, &pc, sizeof pc)) {
         if (cmd->p6m) g_vk_p6m_pc++;
@@ -2261,6 +2282,7 @@ static void gl_flush(void) {
     uint64_t _t = g_gl_timing ? gl_now() : 0;
     vk_frame_ready();
     vk_frame *f = &G.fr[G.fidx];
+    const uint64_t rec0 = VKP.on ? wait_clock() : 0;     /* despues de la valla */
     const VkDeviceSize vbytes = (VkDeviceSize)g_nverts * sizeof(gl_vert);
     const VkDeviceSize ibytes = (VkDeviceSize)g_nidx * sizeof(uint32_t);
     const VkDeviceSize bytes = vbytes + ibytes;          /* the indices right after the vertices */
@@ -2351,6 +2373,7 @@ static void gl_flush(void) {
         if (sr != VK_SUCCESS) fprintf(stderr, "ge_vk: vkQueueSubmit devolvio %d\n", (int)sr);
     }
     GL_T(4);                         /* record + submit */
+    if (VKP.on) VKP.rec_ns += (double)(wait_clock() - rec0);
     g_gl_flushes++;
     g_gl_ns[0] += g_ncmds;           /* reused as a command counter */
     p2d_batch_done();
@@ -2773,6 +2796,7 @@ static void vk_present_picture(gl_target *t, const uint32_t *rgba, int w, int h,
     VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkBeginCommandBuffer(cb, &bi);
+    perf_begin(cb);
     if (rgba) {
         vk_barrier(cb, src, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
@@ -2862,6 +2886,7 @@ void pes6_vk_swap(void) {
     if (G.pend.in_ov) vkCmdEndRenderPass(cb);           /* its final layout is the one to present */
     else vk_barrier(cb, G.sc_img[idx], VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
                     VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0);
+    perf_end(cb);
     vkEndCommandBuffer(cb);
     G.pend.active = G.pend.in_ov = 0;
     const VkPipelineStageFlags wait = VK_PIPELINE_STAGE_TRANSFER_BIT;
