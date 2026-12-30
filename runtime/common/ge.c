@@ -1969,7 +1969,7 @@ static void *ge_thread(void *arg) {
         }
         const ge_op op = T.ring[tail % GE_RING];
         op.fn(op.a, op.b);
-        atomic_store_explicit(&T.tail, tail + 1, memory_order_release);
+        atomic_store(&T.tail, tail + 1);    /* seq_cst: antes de leer T.waiting */
         if (atomic_load(&T.waiting)) {
             pthread_mutex_lock(&T.mu);
             pthread_cond_broadcast(&T.idle);
@@ -2016,7 +2016,7 @@ void pes6_ge_post(pes6_ge_job fn, uint64_t a, uint64_t b) {
     const uint32_t head = atomic_load_explicit(&T.head, memory_order_relaxed);
     while (head - atomic_load_explicit(&T.tail, memory_order_acquire) >= GE_RING) sched_yield();
     T.ring[head % GE_RING] = (ge_op){ fn, a, b };
-    atomic_store_explicit(&T.head, head + 1, memory_order_release);
+    atomic_store(&T.head, head + 1);    /* seq_cst: antes de leer T.sleeping */
     if (atomic_load(&T.sleeping)) {
         pthread_mutex_lock(&T.mu);
         pthread_cond_signal(&T.wake);
