@@ -3908,7 +3908,7 @@ void android_main(struct android_app *app) {
     pes6_tuning_apply_data("EBOOT.elf");
     pes6_comm_set_enabled(pes6_settings_current.commentary);
     pes6_rules_init(dir);                       /* <files>/rules.txt (docs/25 §3) */
-    pes6_gameplay_apply(pes6_settings_current.game_controls);
+    pes6_gameplay_apply(GAME_CTRL_PS2);
     pes6_kserv_init(mods);
     pes6_assets_init(dir);                       /* indice assets/stadiums/*.p6m (docs/P6M_FORMAT.md) */
     pes6_p6mesh_init();                          /* escena nativa P6M en el GE (docs/58, docs/69) */
@@ -3970,7 +3970,7 @@ void android_main(struct android_app *app) {
         pes6_high_lod(1);
         const char *sim60 = getenv("PES6_SIM60");            /* env.txt PES6_SIM60=0|1 overrides the menu */
         pes6_match_rate_60(sim60 && *sim60 ? *sim60 != '0' : cs->rate == MATCH_60);   /* Partido: 60 fps (docs/18 §5b) */
-        pes6_match_ps2_bar(cs->power_bar == BAR_PS2);
+        pes6_match_ps2_bar(1);          /* la potencia de PS2, fija */
         /* the match in the screen's shape (docs/31), unless the player keeps the PSP's 16:9
          * (Pantalla); env.txt PES6_WIDE=0 keeps it 480:272 too */
         const char *wide = getenv("PES6_WIDE");

@@ -547,8 +547,8 @@ static void rrect(uint32_t *px, float x, float y, float w, float h, float r, flo
 
 enum { ROW_ISO, ROW_VERSION, ROW_RENDER, ROW_HAND, ROW_SCREEN, ROW_RATE, ROW_RES,
        ROW_CTLPAGE, ROW_PADMAP, ROW_PATCHES, ROW_ONLINE, ROW_VOL, ROW_VOLMUS, ROW_VOLAMB, ROW_OUTPUT, ROW_LATENCY, ROW_PAD, ROW_CHANNEL, ROW_CONV, ROW_MODELS, ROW_BOOTS,
-       ROW_GAME_CTRL, ROW_KICKBAR, ROW_COMMENTARY, ROW_KINDS };
-enum { CAT_GFX, CAT_CTL, CAT_AUD, CAT_GAME, CAT_SYS, CAT_N };   /* the hub's categories */
+       ROW_COMMENTARY, ROW_KINDS };
+enum { CAT_GFX, CAT_CTL, CAT_AUD, CAT_SYS, CAT_N };   /* the hub's categories */
 
 /* The rows of the category l->cat (1-based; 0 is the hub), top to bottom. */
 static int rows(const pes6_launcher *l, int *kind) {
@@ -565,10 +565,6 @@ static int rows(const pes6_launcher *l, int *kind) {
         kind[n++] = ROW_VOL; kind[n++] = ROW_VOLMUS; kind[n++] = ROW_VOLAMB;
         kind[n++] = ROW_OUTPUT; kind[n++] = ROW_LATENCY;
         kind[n++] = ROW_COMMENTARY;
-        break;
-    case CAT_GAME:
-        kind[n++] = ROW_GAME_CTRL;
-        kind[n++] = ROW_KICKBAR;
         break;
     case CAT_SYS:
         if (l->iso) kind[n++] = ROW_ISO;
@@ -617,8 +613,6 @@ static const char *row_label(const pes6_launcher *l, int kind) {
     case ROW_LATENCY: return L("Latency", "Latencia");
     case ROW_COMMENTARY: return L("Commentary language", "Idioma de comentarios");
     case ROW_CHANNEL: return L("Update channel", "Canal de actualización");
-    case ROW_GAME_CTRL: return L("Controls", "Controles");
-    case ROW_KICKBAR: return L("Power bar", "Barra de potencia");
     default:          return "";
     }
 }
@@ -681,9 +675,6 @@ static int row_choices(const pes6_launcher *l, int kind, const char **out, int *
     case ROW_SCREEN:   out[0] = L("Full", "Completa"); out[1] = "16:9"; *current = s->screen; return SCREEN_COUNT;
     case ROW_RATE:     out[0] = "30 fps"; out[1] = "60 fps"; *current = s->rate; return MATCH_RATE_COUNT;
     case ROW_HAND:     out[0] = L("Right", "Derecha"); out[1] = L("Left", "Izquierda"); *current = s->hand; return 2;
-    case ROW_GAME_CTRL: out[0] = "PS2"; out[1] = "PSP";
-                       *current = s->game_controls == GAME_CTRL_PSP ? 1 : 0; return GAME_CTRL_COUNT;
-    case ROW_KICKBAR:  out[0] = "PS2"; out[1] = "PSP"; *current = s->power_bar; return BAR_COUNT;
     case ROW_RES:      out[0] = "Auto"; out[1] = "1x  480x272"; out[2] = "2x  960x544"; out[3] = "3x  1440x816"; out[4] = "4x  1920x1088";
                        *current = s->res; return RES_COUNT;
     default: return 0;
@@ -694,7 +685,6 @@ static int row_choices(const pes6_launcher *l, int kind, const char **out, int *
 static const char *row_help(const pes6_launcher *l, int kind) {
     switch (kind) {
     case ROW_ISO:     return l->iso_help ? l->iso_help : "";
-    case ROW_KICKBAR: return L("At 60 fps: PS2, the PS2 game's values; PSP charges twice as fast.", "A 60 fps: PS2, como en PS2; PSP carga el doble de rápido.");
     case ROW_CHANNEL: return L("What Update looks for: stable versions or the newest betas.", "Qué busca Actualizar: versiones estables o las betas más nuevas.");
     case ROW_VERSION: return L("Which game version or patch to start.", "Qué versión o parche del juego iniciar.");
     case ROW_RENDER:  return L("GPU draws on the graphics card; Software on the processor.", "GPU dibuja con la tarjeta gráfica; Software con el procesador.");
@@ -718,7 +708,6 @@ static const char *row_help(const pes6_launcher *l, int kind) {
     case ROW_VOLAMB:  return L("The stadium's background crowd.", "El público de fondo del estadio.");
     case ROW_OUTPUT:  return L("Stereo, or the same sound on both speakers.", "Estéreo, o el mismo sonido en los dos parlantes.");
     case ROW_LATENCY: return L("Low answers sooner; raise it if the sound crackles.", "Baja responde antes; súbela si el sonido se entrecorta.");
-    case ROW_GAME_CTRL: return L("PS2: right stick, L2/R2 and R1+R2 cancel. PSP: the original PSP combos and R x2.", "PS2: stick derecho, L2/R2 y cancelar con R1+R2. PSP: las combinaciones originales de PSP y R x2.");
     default:          return "";
     }
 }
@@ -736,9 +725,7 @@ static void row_set(pes6_launcher *l, int kind, int choice) {
     case ROW_RES:      s->res = choice; break;
     case ROW_PAD:      s->pad = choice == 0; break;
     case ROW_CHANNEL:  s->channel = CHANNEL_STABLE + choice; break;
-    case ROW_KICKBAR:  s->power_bar = choice; break;
     case ROW_COMMENTARY: if (commentary_files(l)) s->commentary = choice; break;
-    case ROW_GAME_CTRL: s->game_controls = choice == 1 ? GAME_CTRL_PSP : GAME_CTRL_PS2; break;
     default: break;
     }
 }
@@ -2018,7 +2005,6 @@ static const char *cat_name(int c) {
     case CAT_GFX:  return L("Graphics", "Gráficos");
     case CAT_CTL:  return L("Controls", "Controles");
     case CAT_AUD:  return L("Audio", "Audio");
-    case CAT_GAME: return L("Gameplay", "Jugabilidad");
     default:       return L("Data", "Datos");
     }
 }
@@ -2027,7 +2013,6 @@ static const char *cat_info(int c) {
     case CAT_GFX:  return L("Resolution, quality and screen fit.", "Resolución, calidad y ajuste de pantalla.");
     case CAT_CTL:  return L("Touch layouts, hand and button editor.", "Esquemas táctiles, mano y editor de botones.");
     case CAT_AUD:  return L("Volume, stereo or mono, latency and commentary.", "Volumen, estéreo o mono, latencia y comentarios.");
-    case CAT_GAME: return L("Match rules: PS2 or PSP controls and power bar.", "Reglas del partido: controles y barra de potencia de PS2 o PSP.");
     default:       return L("Game version, ISO and update channel.", "Versión del juego, ISO y canal de actualización.");
     }
 }
@@ -2052,12 +2037,6 @@ static void cat_icon(uint32_t *px, int c, float cx, float cy, uint32_t col) {
         stroke(px, cx - 3, cy - 2.2f, cx + 0.5f, cy - 5.5f, 1.1f, col, 1); stroke(px, cx + 0.5f, cy - 5.5f, cx + 0.5f, cy + 5.5f, 1.1f, col, 1);
         stroke(px, cx + 0.5f, cy + 5.5f, cx - 3, cy + 2.2f, 1.1f, col, 1);
         for (float a = -0.9f; a <= 0.9f; a += 0.15f) disc(px, cx + 1 + 4.5f * cosf(a), cy + 4.5f * sinf(a), 0.6f, 0, col, 1);
-        break;
-    case CAT_GAME:                                             /* a whistle / play triangle */
-        stroke(px, cx - 4.5f, cy - 5, cx + 5, cy, 1.2f, col, 1);
-        stroke(px, cx + 5, cy, cx - 4.5f, cy + 5, 1.2f, col, 1);
-        stroke(px, cx - 4.5f, cy + 5, cx - 4.5f, cy - 5, 1.2f, col, 1);
-        disc(px, cx, cy, 1.4f, 0, col, 1);
         break;
     default:                                                   /* a gear */
         disc(px, cx, cy, 4.2f, 2.5f, col, 1);
