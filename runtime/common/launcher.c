@@ -3519,7 +3519,7 @@ int pes6_launcher_update(pes6_launcher *l, uint32_t buttons, int tap, float tx, 
     uint32_t pressed = buttons & ~l->held;
     l->held = buttons;
     if (l->notice) return notice_update(l, pressed, tap, tx * CW, ty * CH);
-    if (tap && (l->page || l->cat) &&
+    if (tap && (l->page || l->cat) && l->page != 8 &&     /* el visor no dibuja Atras: esa zona pisa sus botones */
         inside(tx * CW - 2 * EX, ty * CH - 2 * EY, BACK_BTN_X, BACK_BTN_Y, BACK_BTN_W, BACK_BTN_H, 5)) {
         pressed |= BTN_CIRCLE;                            /* the Back button, as circle */
         tap = 0;
