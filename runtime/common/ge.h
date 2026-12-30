@@ -93,6 +93,7 @@ void pes6_ge_add_tex_swap(pes6_ge_tex_swap_fn fn);
    and are told apart by the format; the shorts numbers use another palette. */
 int      pes6_ge_tex_format(void);
 uint32_t pes6_ge_tex_clut(int index);
+uint64_t pes6_ge_tex_clut_key(void);          /* la misma para la misma paleta */
 
 /* A swap may leave a larger version of its texels (a 512x256 kit for the 256x128 texture): the
    GPU path draws it as it is, sampled over 0..1, instead of the game's size. Only the current bind. */

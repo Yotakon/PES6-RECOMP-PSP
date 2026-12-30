@@ -576,6 +576,14 @@ int pes6_ge_tex_format(void) {
     return g_swap_tex ? g_swap_tex->fmt : -1;
 }
 
+/* Todo lo que decide lo que devuelve pes6_ge_tex_clut: la paleta cargada y como se indexa. */
+uint64_t pes6_ge_tex_clut_key(void) {
+    const texture *t = g_swap_tex;
+    if (!t || !t->clut_mask) return 0;
+    const uint32_t how = (uint32_t)(t->clut_fmt | t->clut_shift << 4 | t->clut_mask << 12 | t->clut_start << 20);
+    return (clut_content_hash() ^ how) * 1099511628211ull | 1u;
+}
+
 uint32_t pes6_ge_tex_clut(int index) {
     if (!g_swap_tex || !g_swap_tex->clut_mask) return 0;
     return clut_lookup(g_swap_tex, (uint32_t)index & 0xFF);
@@ -3042,11 +3050,12 @@ static void body_cost(uint64_t find_ns, uint64_t draw_ns) {
 
 static void draw_prim(uint32_t arg);
 
-/* PES6_SLOW_LOG: en qué se va el hilo de dibujo, por clase de primitiva. Cada 10 s: ms por cuadro de
+/* PES6_DRAW_TIMES: en qué se va el hilo de dibujo, por clase de primitiva. Dos lecturas de reloj por
+ * primitiva cuestan en el equipo, por eso no van con PES6_SLOW_LOG. Cada 10 s: ms por cuadro de
  * media y el reparto del cuadro que más costó (los tirones son picos). */
 static void draw_timed(uint32_t arg) {
     static int on = -1;
-    if (on < 0) on = getenv("PES6_SLOW_LOG") != NULL;
+    if (on < 0) on = getenv("PES6_DRAW_TIMES") != NULL;
     if (!on) { draw_prim(arg); return; }
     enum { D2, SKIN, SCENE, PLAIN, KINDS };
     static const char *const NAME[KINDS] = { "2D (marcador, menus)", "jugadores y cabezas",
@@ -3276,8 +3285,10 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         if (drawable && g_body && c.textured && g_mesh_skinned) {
             const uint32_t ta = ((S.cmd[C_TEXBUFW0] & 0xFF0000u) << 8) | S.cmd[C_TEXADDR0];
             const pes6_ge_mesh *bm = NULL;
+            static int timed = -1;          /* PES6_DRAW_TIMES: la linea [p6mbody] por cuadro */
+            if (timed < 0) timed = getenv("PES6_DRAW_TIMES") != NULL;
             struct timespec t0, t1, t2;
-            clock_gettime(CLOCK_MONOTONIC, &t0);
+            if (timed) clock_gettime(CLOCK_MONOTONIC, &t0);
             /* la orden en curso y los CALL que llevan a ella, de dentro afuera (docs/88) */
             uint32_t at[1 + CALL_DEPTH];
             int nat = 0;
@@ -3285,14 +3296,16 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             for (int d = g_dl_sp ? *g_dl_sp - 1 : -1; d >= 0; d--) at[nat++] = g_dl_stack[d][0] - 4;
             pes6_p6mbody_set_render_node(g_node);
             const int mine = hook_body(at, nat, S.vaddr, ta & 0x0FFFFFFFu, f.nweights, &bm);
-            clock_gettime(CLOCK_MONOTONIC, &t1);
+            if (timed) clock_gettime(CLOCK_MONOTONIC, &t1);
             if (mine) {
                 if (bm) mesh_draw(bm, &c);
                 drawable = 0;
             }
+            if (timed) {
             clock_gettime(CLOCK_MONOTONIC, &t2);
             body_cost((uint64_t)((t1.tv_sec - t0.tv_sec) * 1000000000ll + (t1.tv_nsec - t0.tv_nsec)),
                       (uint64_t)((t2.tv_sec - t1.tv_sec) * 1000000000ll + (t2.tv_nsec - t1.tv_nsec)));
+            }
         }
         if (drawable && c.textured && !f.through && !f.wt && !f.idx && count >= 3 && (S.cmd[C_VTYPE] & 0xFFFFFF) == 0x122) {
             const pes6_ge_ball_fn bf = __atomic_load_n(&g_ball, __ATOMIC_ACQUIRE);

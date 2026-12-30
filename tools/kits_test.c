@@ -67,6 +67,7 @@ static int g_fmt = 5;
 static uint32_t g_clut[256];
 int pes6_ge_tex_format(void) { return g_fmt; }
 uint32_t pes6_ge_tex_clut(int index) { return g_clut[index & 0xFF]; }
+uint64_t pes6_ge_tex_clut_key(void) { return 0; }
 
 /* The GE's swap list: kits.c adds its hook here; the test calls it. */
 static const uint32_t *(*swap_fn)(uint64_t, int, int, uint32_t, const uint32_t *(*)(void));

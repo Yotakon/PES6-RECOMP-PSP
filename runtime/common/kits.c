@@ -979,6 +979,7 @@ int pes6_kits_numbers_ref(uint32_t *index, uint32_t *colour) {
  * bound CLUT is looked up among them. */
 #define PALS 96
 static struct { int used, team, slot, kind, img, ncol; uint32_t pal[256]; } g_pal[PALS];
+static uint32_t g_pal_gen;          /* cambia cuando cambia g_pal */
 static int g_npal;
 
 /* K entries (kits) have four words of the zlib stream XORed with a key at +0x10 (EBOOT 0x088453A4,
@@ -1023,6 +1024,7 @@ static void palette_ref(int entry, int team, int slot, int kind) {
                                                  g_pal[at].kind == kind && g_pal[at].img == (int)i)) at++;
         if (at == PALS) at = g_npal++ % PALS;
         g_pal[at].used = 1;
+        g_pal_gen++;
         g_pal[at].team = team;
         g_pal[at].slot = slot;
         g_pal[at].kind = kind;
@@ -1043,7 +1045,7 @@ static uint32_t clut_sig(void) {
 
 /* The entry whose palette is the bound one: 1 and its team and slot, or 0. A tie (two teams with the
  * same numbers) goes to the last entry read, as before. */
-static int palette_owner(int kind, int *team, int *slot) {
+static int palette_search(int kind, int *team, int *slot) {
     int best = 0, found = 0;
     for (int i = 0; i < PALS; i++) {
         if (!g_pal[i].used || g_pal[i].kind != kind) continue;
@@ -1057,6 +1059,30 @@ static int palette_owner(int kind, int *team, int *slot) {
         if (score > best) { best = score; found = 1; *team = g_pal[i].team; *slot = g_pal[i].slot; }
     }
     return found;
+}
+
+/* palette_search compara con todas las paletas de los kits, y se preguntaba en cada primitiva con una
+ * textura del tamano de un kit que no lo es (caras, pelo, botines). La respuesta solo depende de la
+ * paleta cargada, el tipo, las paletas conocidas y el kit pendiente: se guarda. */
+static int palette_owner(int kind, int *team, int *slot) {
+    static struct { uint64_t key; uint32_t gen; int kind, pend_team, pend_slot, found, team, slot; } memo[512];
+    const uint64_t key = pes6_ge_tex_clut_key();
+    if (!key) return palette_search(kind, team, slot);
+    const unsigned at = (unsigned)((key >> 32) ^ (uint32_t)kind) & 511u;
+    if (memo[at].key != key || memo[at].gen != g_pal_gen || memo[at].kind != kind ||
+        memo[at].pend_team != K.pend_team || memo[at].pend_slot != K.pend_slot) {
+        int t = -1, sl = -1;
+        memo[at].found = palette_search(kind, &t, &sl);
+        memo[at].team = t;
+        memo[at].slot = sl;
+        memo[at].key = key;
+        memo[at].gen = g_pal_gen;
+        memo[at].kind = kind;
+        memo[at].pend_team = K.pend_team;
+        memo[at].pend_slot = K.pend_slot;
+    }
+    if (memo[at].found) { *team = memo[at].team; *slot = memo[at].slot; }
+    return memo[at].found;
 }
 
 /* psprecomp's io layer calls this for every read of the disc image (hle/iofilemgr.c). */
