@@ -2977,6 +2977,42 @@ static void update_step(pes6_launcher *l) {
     (*env)->DeleteLocalRef(env, js);
 }
 
+/* At the start (and when the channel changes) Updater.java is asked without a notice: only a
+ * newer release is told to the menu. Returns 1 while the answer has not come. */
+static int auto_check_start(int beta) {
+    JNIEnv *env = main_env();
+    jclass cls = env ? updater_class(env) : NULL;
+    if (!cls) return 0;
+    (*env)->CallStaticVoidMethod(env, cls, (*env)->GetStaticMethodID(env, cls, "check", "(Landroid/app/Activity;Z)V"),
+                                 g_app->activity->clazz, (jboolean)beta);
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); return 0; }
+    return 1;
+}
+
+static int auto_check_step(pes6_launcher *l) {
+    JNIEnv *env = main_env();
+    jclass cls = env ? updater_class(env) : NULL;
+    if (!cls) return 0;
+    jstring js = (jstring)(*env)->CallStaticObjectMethod(env, cls,
+        (*env)->GetStaticMethodID(env, cls, "take", "()Ljava/lang/String;"));
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); return 0; }
+    if (!js) return 1;
+    const char *c = (*env)->GetStringUTFChars(env, js, NULL);
+    if (c) {
+        char text[800];
+        snprintf(text, sizeof text, "%s", c);
+        (*env)->ReleaseStringUTFChars(env, js, c);
+        char *title = strchr(text, 1), *notes = title ? strchr(title + 1, 1) : NULL;
+        if (title && notes && text[0] == '1') {
+            *title++ = 0;
+            *notes++ = 0;
+            pes6_launcher_set_update(l, title, notes);
+        }
+    }
+    (*env)->DeleteLocalRef(env, js);
+    return 0;
+}
+
 static void download_update(pes6_launcher *l) {
     JNIEnv *env = main_env();
     jclass cls = env ? updater_class(env) : NULL;
@@ -3308,6 +3344,8 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
         pes6_launcher_set_patches(&l, mods, v, PES6_PATCH_MAX + 1, 1);
         pes6_launcher_set_root(&l, io_root);
         pes6_launcher_set_online(&l);
+        /* Beta unless the stable channel was chosen. */
+        int checking = auto_check_start(settings.channel != CHANNEL_STABLE);
 #if defined(__aarch64__)
 #endif
 #ifndef PES6_USE_VK
@@ -3361,7 +3399,13 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
             g_last_key = 0;
             const int channel = settings.channel;
             i = pes6_launcher_update(&l, g_key_buttons | pad_buttons(1) | back, tap, tx, ty);
-            if (settings.channel != channel) pes6_settings_save(&settings, io_root);    /* kept at once */
+            if (settings.channel != channel) {
+                pes6_settings_save(&settings, io_root);    /* kept at once */
+                if (i != PES6_LAUNCHER_CHECK_STABLE && i != PES6_LAUNCHER_CHECK_BETA) {
+                    pes6_launcher_set_update(&l, NULL, NULL);
+                    checking = auto_check_start(settings.channel != CHANNEL_STABLE);
+                }
+            }
             /* The pad switch applies at once (it was read only when the menu closed): the touch
              * editor, the launcher's own preview and the next frame all see the new value. */
             if (settings.pad != pes6_settings_current.pad) {
@@ -3394,6 +3438,7 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
             }
             if (i == PES6_LAUNCHER_DOWNLOAD) { download_update(&l); i = -1; }
             update_step(&l);
+            if (checking && l.notice != NOTICE_WAIT) checking = auto_check_step(&l);
             if (i == PES6_LAUNCHER_PICK_ISO || i == PES6_LAUNCHER_IMPORT) i = -1;
             if (i >= 0 && P.state) i = -1;                   /* Play waits for an import to end */
             n = l.n;
