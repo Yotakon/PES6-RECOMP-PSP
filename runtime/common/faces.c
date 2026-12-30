@@ -71,8 +71,8 @@ static void faces_load(void) {
 /* La piel del cuerpo del jugador con cara convertida, llevada al color de su cara. Las 8 texturas de
  * piel del juego (una por tono; tools/pech_kits.py SKINS) se comparten entre jugadores: se entrega
  * una copia propia. neck_rgb es el color de la cara en el aro del cuello (medido al convertir).
- * Tono: ganancia por canal = neck_rgb / mediana de la textura, igual en toda la piel; la sombra
- * pintada del cuello se conserva. Solo la costura se funde con el color de la cara. */
+ * Tono: color liso neck_rgb con las sombras y luces pintadas de la textura encima. La costura se
+ * funde con el color de la cara. */
 static const uint32_t *piel_del_cuerpo(uint64_t name, int w, int h, const uint32_t *(*base)(void)) {
     static const uint64_t piel[8] = {
         0xdec5d36b42a7c17eull, 0x59265e6055fe431full, 0xb868210b536c18adull, 0xeed782bb28648e7full,
@@ -98,16 +98,19 @@ static const uint32_t *piel_del_cuerpo(uint64_t name, int w, int h, const uint32
         for (uint32_t acc = hist[0]; 2 * acc < (uint32_t)(w * h); acc += hist[++v]) { }
         cuerpo[ch] = (float)v;
     }
-    float g[3];
-    for (int ch = 0; ch < 3; ch++)
-        g[ch] = cuerpo[ch] > 0 ? (float)m->neck_rgb[ch] / cuerpo[ch] : 1.0f;
+    const float med = 0.299f * cuerpo[0] + 0.587f * cuerpo[1] + 0.114f * cuerpo[2];
     const int i = n < COPIAS ? n++ : next++ % COPIAS;
     c[i].player = F.current; c[i].name = name;
+    /* Dos capas: el color de la cara y, encima, las sombras y luces pintadas (la luminancia de cada
+     * texel respecto a la mediana: por debajo oscurece, por encima aclara hasta el blanco). */
     for (int q = 0; q < w * h; q++) {
+        const float l = 0.299f * (float)(src[q] & 255) + 0.587f * (float)(src[q] >> 8 & 255) +
+                        0.114f * (float)(src[q] >> 16 & 255);
         uint32_t out = src[q] & 0xFF000000u;
         for (int ch = 0; ch < 3; ch++) {
-            const int v = (int)((float)(src[q] >> (8 * ch) & 255) * g[ch] + 0.5f);
-            out |= (uint32_t)(v > 255 ? 255 : v) << (8 * ch);
+            const float col = m->neck_rgb[ch];
+            const float v = l < med ? col * l / med : col + (255.0f - col) * (l - med) / (255.0f - med);
+            out |= (uint32_t)(v + 0.5f) << (8 * ch);
         }
         c[i].px[q] = out;
     }
