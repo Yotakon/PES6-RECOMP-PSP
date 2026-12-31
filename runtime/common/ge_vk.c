@@ -1635,6 +1635,7 @@ int pes6_ge_gl_enable(int scale) {
     const char *dext[1] = { "VK_KHR_swapchain" };
     VkPhysicalDeviceFeatures en = { 0 };
     en.depthClamp = feat.depthClamp;
+    en.shaderClipDistance = feat.shaderClipDistance;     /* recorte cercano de ge.vert */
     VkDeviceCreateInfo di = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO };
     di.queueCreateInfoCount = 1; di.pQueueCreateInfos = &qi; di.enabledExtensionCount = G.surf ? 1 : 0; di.ppEnabledExtensionNames = dext;
     di.pEnabledFeatures = &en;

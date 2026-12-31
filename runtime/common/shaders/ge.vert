@@ -1,6 +1,7 @@
 #version 450
 // Vertex stage of the GE rasterizer (Vulkan). Same maths as the GL one in ge_gl.c, but depth is 0..1
 // and +y goes down the picture (row 0 on top), so there is no flip anywhere.
+out gl_PerVertex { vec4 gl_Position; float gl_ClipDistance[1]; };
 layout(location=0) in vec4 a_pos;
 layout(location=1) in vec2 a_uv;
 layout(location=2) in vec4 a_col;
@@ -132,5 +133,9 @@ void main() {
     float sy = p.y * pc.xf.z + pc.xf.w * p.w;
     float sz = p.z * pc.zw.x + pc.zw.y * p.w;
     gl_Position = vec4((sx + pc.zw.z * p.w) / pc.zw.w - p.w, sy / 136.0 - p.w, sz / 65535.0, p.w);
+    // El GE recorta contra el plano cercano (z < -w), como la ruta por software. depthClamp, que hace
+    // falta para acotar la profundidad como el GE, apaga ese recorte en Vulkan: sin esta distancia, lo
+    // que queda pegado a la cámara se dibujaba con profundidad máxima y tapaba el 2D. En 2D z + w > 0.
+    gl_ClipDistance[0] = p.z + p.w;
     v_col = col; v_flat = col; v_uv = uv / pc.ts.xy; v_fog = fog;
 }
