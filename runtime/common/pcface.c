@@ -83,6 +83,31 @@ static int image(const uint8_t *t, size_t size, pcmodel *m) {
     return 1;
 }
 
+/* un PNG con el mismo nombre que el .bin sustituye a su textura (como en Kitserver y en los
+ * scripts de Blender); las UV son las del .bin. */
+static void png_override(const char *bin, pcmodel *m) {
+    char p[900];
+    const size_t n = strlen(bin);
+    if (n < 4 || n >= sizeof p) return;
+    memcpy(p, bin, n + 1);
+    memcpy(p + n - 4, ".png", 4);
+    FILE *f = fopen(p, "rb");
+    if (!f) return;
+    fclose(f);
+    pes6_img img = { 0, 0, NULL };
+    img.px = pes6_png_load(p, &img.w, &img.h);
+    if (!img.px) return;
+    if (img.w > 512 || img.h > 512) {                   /* tope de textura del runtime */
+        const int big = img.w > img.h ? img.w : img.h;
+        pes6_img small = { 0, 0, NULL };
+        if (!pes6_img_resize(&img, &small, img.w * 512 / big, img.h * 512 / big)) { free(img.px); return; }
+        free(img.px);
+        img = small;
+    }
+    free(m->tex);
+    m->tex = img.px; m->tw = img.w; m->th = img.h;
+}
+
 static int pc_load(const char *path, pcmodel *m) {
     memset(m, 0, sizeof *m);
     size_t zn = 0;
@@ -107,6 +132,7 @@ static int pc_load(const char *path, pcmodel *m) {
         const uint32_t o = r32(z + 8 + 4 * i);
         if (o < zn && zn - o > 4 && !memcmp(z + o, "\x94\x72\x85\x29", 4)) image(z + o, zn - o, m);
     }
+    png_override(path, m);
     if (!m->tex) goto end;
 
     m->nv = nv;

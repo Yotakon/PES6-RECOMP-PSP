@@ -138,6 +138,13 @@ def pc_face(path, ojos_propios=False, borde=False, cerrar=True):
         tex = np.array([(r, g, b, min(255, a * 2)) for r, g, b, a in pal], np.uint8)[
             np.frombuffer(t[px:px + w * h], np.uint8)].reshape(h, w, 4)
         break
+    png = os.path.splitext(path)[0] + ".png"    # el PNG del mismo nombre sustituye a la textura
+    if os.path.isfile(png):
+        from PIL import Image
+        im = Image.open(png).convert("RGBA")
+        if max(im.size) > 512:
+            im = im.resize((im.width * 512 // max(im.size), im.height * 512 // max(im.size)), Image.BOX)
+        tex = np.array(im, np.uint8)
     if ojos_propios:
         V[:, 6:8] = pintar_ojos(V[:, :3] * 16, V[:, 6:8], tiras)
     elif len(tiras) == 4 and pc_morphs(path):   # solo caras: los dientes de la textura del juego
