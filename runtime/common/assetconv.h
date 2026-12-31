@@ -30,4 +30,9 @@ void pes6_conv_status(const pes6_conv_job *j, int *done, int *total, int *failed
 
 void pes6_conv_free(pes6_conv_job *j);
 
+/* La misma conversion en un hilo aparte (una a la vez). start: 0 si no se pudo lanzar.
+ * poll: 1 en marcha, 0 terminada, -1 no se pudo empezar (msg dice por que). */
+int pes6_conv_bg_start(int type, const char *in_dir, const char *out_dir, int eye_color, const char *dt00_file);
+int pes6_conv_bg_poll(int *done, int *total, int *failed, char *msg, size_t msglen);
+
 #endif

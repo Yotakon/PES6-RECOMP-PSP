@@ -67,7 +67,6 @@ typedef struct {
     char conv_in[700], conv_out[700], conv_dt00[700];
     int conv_running, conv_done, conv_total, conv_failed;
     char conv_msg[200];
-    struct pes6_conv_job *conv_job;
     int fb_for;         /* 0 entrada, 1 salida, 2 archivo dt00_x64.cpk, 3 carpeta GDB/boots */
     char fb_path[700];
     int fb_sel, fb_first;

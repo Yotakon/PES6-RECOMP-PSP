@@ -2807,7 +2807,6 @@ static void conv_open(pes6_launcher *l) {
 
 static void conv_start(pes6_launcher *l) {
     if (l->conv_running) return;
-    if (l->conv_job) { pes6_conv_free(l->conv_job); l->conv_job = NULL; }
     if (l->conv_type == PES6_CONV_PES2021 && !l->conv_dt00[0]) {
         if (!pes6_conv_find_dt00(l->conv_in, l->conv_dt00, sizeof l->conv_dt00)) {
             snprintf(l->conv_msg, sizeof l->conv_msg, "%s",
@@ -2818,41 +2817,29 @@ static void conv_start(pes6_launcher *l) {
             return;
         }
     }
-    char err[200] = "";
-    pes6_conv_job *j = pes6_conv_start(l->conv_type, l->conv_in, l->conv_out,
-                                       l->conv_eye_color,
-                                       l->conv_type == PES6_CONV_PES2021 ? l->conv_dt00 : NULL,
-                                       err, sizeof err);
-    if (!j) {
-        snprintf(l->conv_msg, sizeof l->conv_msg, "%s", err);
-        l->conv_done = l->conv_total = l->conv_failed = 0;
+    l->conv_done = l->conv_total = l->conv_failed = 0;
+    if (!pes6_conv_bg_start(l->conv_type, l->conv_in, l->conv_out, l->conv_eye_color,
+                            l->conv_type == PES6_CONV_PES2021 ? l->conv_dt00 : NULL)) {
+        snprintf(l->conv_msg, sizeof l->conv_msg, "%s", L("Error", "Error"));
         return;
     }
-    l->conv_job = j;
     l->conv_running = 1;
-    l->conv_done = l->conv_total = l->conv_failed = 0;
-    const char *msg = NULL;
-    pes6_conv_status(j, &l->conv_done, &l->conv_total, &l->conv_failed, &msg);
-    snprintf(l->conv_msg, sizeof l->conv_msg, "%s", msg && *msg ? msg : L("Starting...", "Iniciando..."));
+    snprintf(l->conv_msg, sizeof l->conv_msg, "%s", L("Reading the file list...", "Leyendo la lista de archivos..."));
 }
 
 static void conv_progress(pes6_launcher *l) {
-    if (!l->conv_running || !l->conv_job) return;
-    const int rc = pes6_conv_step(l->conv_job);
-    const char *msg = NULL;
-    pes6_conv_status(l->conv_job, &l->conv_done, &l->conv_total, &l->conv_failed, &msg);
-    if (msg && *msg) snprintf(l->conv_msg, sizeof l->conv_msg, "%s", msg);
-    if (rc != 0) {
-        const int d = l->conv_done, t = l->conv_total, f = l->conv_failed;
-        pes6_conv_free(l->conv_job);
-        l->conv_job = NULL;
-        l->conv_running = 0;
-        if (rc < 0) snprintf(l->conv_msg, sizeof l->conv_msg, "%s", L("Error", "Error"));
-        else if (!t) snprintf(l->conv_msg, sizeof l->conv_msg, "%s",
-                              l->conv_type == PES6_CONV_PES2021 ? L("No PES 2019-2021 faces", "No hay caras PES 2019-2021")
-                                                                : L("No .bin files", "No hay archivos .bin"));
-        else snprintf(l->conv_msg, sizeof l->conv_msg, L("Done: %d processed, %d failed", "Listo: %d procesados, %d fallos"), d, f);
-    }
+    if (!l->conv_running) return;
+    char msg[sizeof l->conv_msg] = "";
+    const int state = pes6_conv_bg_poll(&l->conv_done, &l->conv_total, &l->conv_failed, msg, sizeof msg);
+    if (msg[0]) snprintf(l->conv_msg, sizeof l->conv_msg, "%s", msg);
+    if (state == 1) return;
+    const int d = l->conv_done, t = l->conv_total, f = l->conv_failed;
+    l->conv_running = 0;
+    if (state < 0) return;                              /* msg dice por que */
+    if (!t) snprintf(l->conv_msg, sizeof l->conv_msg, "%s",
+                     l->conv_type == PES6_CONV_PES2021 ? L("No PES 2019-2021 faces", "No hay caras PES 2019-2021")
+                                                       : L("No .bin files", "No hay archivos .bin"));
+    else snprintf(l->conv_msg, sizeof l->conv_msg, L("Done: %d processed, %d failed", "Listo: %d procesados, %d fallos"), d, f);
 }
 
 static int conv_rows(const pes6_launcher *l) {

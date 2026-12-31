@@ -8,6 +8,7 @@
 
 #include <dirent.h>
 #include <errno.h>
+#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -169,64 +170,107 @@ static int map_line(char *line, int *id, char **file) {
     return *id > 0 && *id <= 65535 && ends_with_ci(p, ".bin");
 }
 
+/* Cada carpeta se lee una sola vez: abrirla por cada linea del map.txt (miles) tarda minutos en
+ * la memoria compartida de Android. */
+struct dircache { char *dir; char **names; int n; };
+struct dirs { struct dircache *d; int n; int by_id[65536]; };   /* by_id: indice de cabeza + 1 */
+
+static int cmp_ci(const void *a, const void *b) {
+    return strcasecmp(*(char *const *)a, *(char *const *)b);
+}
+
+static const struct dircache *dir_list(struct dirs *c, const char *dir) {
+    for (int i = 0; i < c->n; i++)
+        if (!strcmp(c->d[i].dir, dir)) return &c->d[i];
+    struct dircache *q = realloc(c->d, (size_t)(c->n + 1) * sizeof *q);
+    if (!q) return NULL;
+    c->d = q;
+    struct dircache *e = &q[c->n];
+    memset(e, 0, sizeof *e);
+    if (!(e->dir = strdup(dir))) return NULL;
+    DIR *d = opendir(dir);
+    struct dirent *de;
+    int cap = 0;
+    while (d && (de = readdir(d)) != NULL) {
+        if (e->n == cap) {
+            char **nn = realloc(e->names, (size_t)(cap = cap ? cap * 2 : 64) * sizeof *nn);
+            if (!nn) break;
+            e->names = nn;
+        }
+        if ((e->names[e->n] = strdup(de->d_name))) e->n++;
+    }
+    if (d) closedir(d);
+    if (e->n) qsort(e->names, (size_t)e->n, sizeof *e->names, cmp_ci);
+    c->n++;
+    return e;
+}
+
+static void dirs_free(struct dirs *c) {
+    for (int i = 0; i < c->n; i++) {
+        for (int k = 0; k < c->d[i].n; k++) free(c->d[i].names[k]);
+        free(c->d[i].names);
+        free(c->d[i].dir);
+    }
+    free(c->d);
+    free(c);
+}
+
 /* Los map.txt vienen de Windows: la ruta puede no coincidir en mayusculas con el archivo. */
-static void path_ci(char *dst, size_t cap, const char *dir, const char *rel) {
+static void path_ci(struct dirs *c, char *dst, size_t cap, const char *dir, const char *rel) {
     snprintf(dst, cap, "%s", dir);
     while (*rel) {
         const size_t n = strcspn(rel, "/");
         char name[256];
         snprintf(name, sizeof name, "%.*s", (int)(n < 255 ? n : 255), rel);
-        DIR *d = opendir(dst);
-        struct dirent *e;
-        while (d && (e = readdir(d)) != NULL)
-            if (!strcasecmp(e->d_name, name)) {
-                const int exact = !strcmp(e->d_name, name);
-                if (!exact) snprintf(name, sizeof name, "%.255s", e->d_name);
-                break;
-            }
-        if (d) closedir(d);
+        const struct dircache *l = dir_list(c, dst);
+        const char *key = name;
+        char **hit = l && l->n ? bsearch(&key, l->names, (size_t)l->n, sizeof *l->names, cmp_ci) : NULL;
         const size_t at = strlen(dst);
-        snprintf(dst + at, cap - at, "/%s", name);
+        snprintf(dst + at, cap - at, "/%s", hit ? *hit : name);
         rel += n;
         while (*rel == '/') rel++;
     }
 }
 
 /* Recorre <dir>/map.txt: para cada jugador, la ruta de su cara o de su pelo. Gana la primera linea. */
-static void heads_from_map(pes6_conv_job *j, const char *dir, int is_hair) {
+static void heads_from_map(pes6_conv_job *j, struct dirs *c, const char *dir, int is_hair) {
     char path[1500], line[1024];
     snprintf(path, sizeof path, "%s/map.txt", dir);
     FILE *f = fopen(path, "rb");
     if (!f) return;
     while (fgets(line, sizeof line, f)) {
-        int id, i = 0;
+        int id;
         char *file;
         if (!map_line(line, &id, &file)) continue;
-        while (i < j->nitems && j->heads[i].id != id) i++;
-        if (i == j->nitems) {
+        int i = c->by_id[id] - 1;
+        if (i < 0) {
             if (is_hair) continue;                      /* pelo sin cara: no forma cabeza */
+            i = j->nitems;
             struct head *q = realloc(j->heads, (size_t)(i + 1) * sizeof *q);
             if (!q) break;
             j->heads = q;
             memset(&q[i], 0, sizeof q[i]);
             q[i].id = id;
             j->nitems++;
+            c->by_id[id] = i + 1;
         }
         char *dst = is_hair ? j->heads[i].hair : j->heads[i].face;
-        if (!dst[0]) path_ci(dst, sizeof j->heads[i].face, dir, file);
+        if (!dst[0]) path_ci(c, dst, sizeof j->heads[i].face, dir, file);
     }
     fclose(f);
 }
 
 /* Cada .../faces/map.txt de la entrada se une con el .../hair/map.txt hermano. */
 static void heads_scan(pes6_conv_job *j) {
+    struct dirs *c = calloc(1, sizeof *c);
+    if (!c) return;
     for (int m = 0; m < j->nmaps; m++) {
         char dir[1500];
         snprintf(dir, sizeof dir, "%s/%s", j->in, j->maps[m]);
         *strrchr(dir, '/') = 0;                          /* la carpeta del map.txt */
         char *base = strrchr(dir, '/');
         if (!base || strcasecmp(base + 1, "faces")) continue;
-        heads_from_map(j, dir, 0);
+        heads_from_map(j, c, dir, 0);
         *base = 0;
         DIR *d = opendir(dir);                           /* "hair" con cualquier mayuscula */
         if (!d) continue;
@@ -235,10 +279,11 @@ static void heads_scan(pes6_conv_job *j) {
             if (strcasecmp(e->d_name, "hair")) continue;
             char hdir[1500];
             snprintf(hdir, sizeof hdir, "%s/%.200s", dir, e->d_name);
-            heads_from_map(j, hdir, 1);
+            heads_from_map(j, c, hdir, 1);
         }
         closedir(d);
     }
+    dirs_free(c);
 }
 
 /* ---- caras PES 2019/2020/2021: carpetas de mod y dt00 comun ---- */
@@ -490,4 +535,76 @@ void pes6_conv_free(pes6_conv_job *j) {
     free(j->maps);
     free(j->heads);
     free(j);
+}
+
+/* ---- en segundo plano ------------------------------------------------------- */
+/* La pantalla no puede esperar a la conversion: Android cierra la app que deja de responder. */
+static struct {
+    pthread_mutex_t lock;
+    int state;                       /* 1 en marcha, 0 terminada, -1 no empezo */
+    int type, eye_color, done, total, failed;
+    char in[700], out[700], dt00[1200], msg[200];
+} g_bg = { .lock = PTHREAD_MUTEX_INITIALIZER };
+
+static void bg_publish(const pes6_conv_job *j, int state) {
+    int d, t, f;
+    const char *m;
+    pes6_conv_status(j, &d, &t, &f, &m);
+    pthread_mutex_lock(&g_bg.lock);
+    g_bg.done = d; g_bg.total = t; g_bg.failed = f; g_bg.state = state;
+    snprintf(g_bg.msg, sizeof g_bg.msg, "%s", m);
+    pthread_mutex_unlock(&g_bg.lock);
+}
+
+static void *bg_run(void *arg) {
+    (void)arg;
+    char err[200] = "";
+    pes6_conv_job *j = pes6_conv_start(g_bg.type, g_bg.in, g_bg.out, g_bg.eye_color,
+                                       g_bg.dt00[0] ? g_bg.dt00 : NULL, err, sizeof err);
+    if (!j) {
+        pthread_mutex_lock(&g_bg.lock);
+        snprintf(g_bg.msg, sizeof g_bg.msg, "%s", err);
+        g_bg.state = -1;
+        pthread_mutex_unlock(&g_bg.lock);
+        return NULL;
+    }
+    bg_publish(j, 1);
+    int rc;
+    while ((rc = pes6_conv_step(j)) == 0) bg_publish(j, 1);
+    bg_publish(j, rc < 0 ? -1 : 0);
+    pes6_conv_free(j);
+    return NULL;
+}
+
+int pes6_conv_bg_start(int type, const char *in_dir, const char *out_dir, int eye_color, const char *dt00_file) {
+    pthread_mutex_lock(&g_bg.lock);
+    const int busy = g_bg.state == 1;
+    if (!busy) {
+        g_bg.state = 1; g_bg.type = type; g_bg.eye_color = eye_color;
+        g_bg.done = g_bg.total = g_bg.failed = 0;
+        g_bg.msg[0] = 0;
+        snprintf(g_bg.in, sizeof g_bg.in, "%s", in_dir ? in_dir : "");
+        snprintf(g_bg.out, sizeof g_bg.out, "%s", out_dir ? out_dir : "");
+        snprintf(g_bg.dt00, sizeof g_bg.dt00, "%s", dt00_file ? dt00_file : "");
+    }
+    pthread_mutex_unlock(&g_bg.lock);
+    if (busy) return 0;
+    pthread_t t;
+    if (pthread_create(&t, NULL, bg_run, NULL) != 0) {
+        pthread_mutex_lock(&g_bg.lock);
+        g_bg.state = -1;
+        pthread_mutex_unlock(&g_bg.lock);
+        return 0;
+    }
+    pthread_detach(t);
+    return 1;
+}
+
+int pes6_conv_bg_poll(int *done, int *total, int *failed, char *msg, size_t msglen) {
+    pthread_mutex_lock(&g_bg.lock);
+    *done = g_bg.done; *total = g_bg.total; *failed = g_bg.failed;
+    if (msg && msglen) snprintf(msg, msglen, "%s", g_bg.msg);
+    const int state = g_bg.state;
+    pthread_mutex_unlock(&g_bg.lock);
+    return state;
 }
