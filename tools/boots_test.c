@@ -35,6 +35,19 @@ uint32_t psp_read32(uint32_t a) {
 static uint32_t fake_addr(int i) { return (0x08901000u + (uint32_t)i * 0x100u + 0x40u) & 0x0FFFFFFFu; }
 
 int main(int argc, char **argv) {
+    /* Con <jugadores> <id>: PAK grande, comprueba la cuenta y que ese jugador tenga su color. */
+    if (argc == 5) {
+        setenv("PES6_BOOTS_PAK", argv[1], 1);
+        const uint32_t color = (uint32_t)strtoul(argv[2], NULL, 16);
+        const int total = pes6_boots_init("."), b = pes6_boots_prepare(atoi(argv[4]));
+        const uint32_t *px = pes6_boots_swap(b, 256, 128, fake_addr(0));
+        if (total != atoi(argv[3]) || !px || px[0] != color) {
+            fprintf(stderr, "boots_test: %d jugadores, textura %d, texel %08x\n", total, b, px ? px[0] : 0);
+            return 1;
+        }
+        printf("boots OK: %d jugadores con botin propio\n", total);
+        return 0;
+    }
     if (argc != 3) { fprintf(stderr, "uso: %s <boots.p6pak> <color_abgr_hex>\n", argv[0]); return 2; }
     setenv("PES6_BOOTS_PAK", argv[1], 1);
     const uint32_t want = (uint32_t)strtoul(argv[2], NULL, 16);

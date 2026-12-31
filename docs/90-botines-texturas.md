@@ -92,3 +92,9 @@ la valida `Desktop Vulkan` y la del APK `App Release` (CMake incluye `boots.c`).
 - Si falta `assets/boots.p6pak` o no hay reglas, el juego conserva sus botines originales.
 - Pendiente: prueba visual en partido real en telefono con un `boots.p6pak` generado del GDB
   del usuario (la prueba automatica solo cubre herramienta + swaps en host).
+
+## Un botín por jugador (31/12/2026)
+
+`boots.c` admite tantas texturas como jugadores (8192; antes 512) y un PAK de hasta 512 MB
+(antes 64). Al arrancar solo lee el índice y el mapa; cada textura se lee la primera vez que
+se dibuja a su jugador. `tools/boots_test.sh` prueba 700 botines distintos.

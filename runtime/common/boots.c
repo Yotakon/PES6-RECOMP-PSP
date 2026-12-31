@@ -25,8 +25,9 @@
 
 #define TYPE_BOOT_TEX 13u
 #define TYPE_BOOT_MAP 14u
-#define MAX_BOOT_TEX  512
 #define MAX_PLAYER    8192
+#define MAX_BOOT_TEX  MAX_PLAYER            /* cada jugador puede tener el suyo */
+#define MAX_PAK       (512L << 20)
 #define TEX_HASH      0x089E84B8u
 #define BOOT_ID       0x514u
 
@@ -41,7 +42,7 @@ typedef struct {
 static struct {
     int inited, on, nrules;
     char path[1200];
-    boot_tex tex[MAX_BOOT_TEX];
+    boot_tex *tex;                   /* ordenadas por boot_id */
     int ntex;
     int16_t *player;                 /* indice en tex, o -1 */
     volatile uint32_t texels[6];
@@ -51,10 +52,15 @@ static uint32_t rd32(const uint8_t *p) {
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
 }
 
+static int cmp_boot(const void *a, const void *b) {
+    const uint32_t x = ((const boot_tex *)a)->id, y = ((const boot_tex *)b)->id;
+    return x < y ? -1 : x > y;
+}
+
 static int find_boot(uint32_t id) {
-    for (int i = 0; i < B.ntex; i++)
-        if (B.tex[i].id == id) return i;
-    return -1;
+    const boot_tex key = { .id = id };
+    const boot_tex *t = B.ntex ? bsearch(&key, B.tex, (size_t)B.ntex, sizeof *B.tex, cmp_boot) : NULL;
+    return t ? (int)(t - B.tex) : -1;
 }
 
 /* Lee una entrada del PAK a memoria (malloc, sin NUL). Valida rango y CRC32. */
@@ -129,7 +135,6 @@ static void find_texels(void) {
 int pes6_boots_init(const char *root) {
     if (B.inited) return B.nrules;
     B.inited = 1;
-    memset(B.tex, 0, sizeof B.tex);
     B.ntex = 0;
     B.nrules = 0;
     const char *off = getenv("PES6_BOOTS");
@@ -141,32 +146,31 @@ int pes6_boots_init(const char *root) {
     if (!f) return 0;
     if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return 0; }
     const long flen = ftell(f);
-    if (flen < 16 || flen > (64L << 20) || fseek(f, 0, SEEK_SET) != 0) { fclose(f); return 0; }
-    uint8_t *file = malloc((size_t)flen);
-    if (!file || fread(file, 1, (size_t)flen, f) != (size_t)flen) {
-        free(file);
+    if (flen < 16 || flen > MAX_PAK || fseek(f, 0, SEEK_SET) != 0) { fclose(f); return 0; }
+    uint8_t head[16];
+    if (fread(head, 1, 16, f) != 16 || memcmp(head, "P6PK", 4) || rd32(head + 4) != 1) {
+        fprintf(stderr, "[boots] %s: no es un P6PAK v1 valido\n", B.path);
         fclose(f);
         return 0;
     }
-    fclose(f);
-    if (memcmp(file, "P6PK", 4) || rd32(file + 4) != 1) {
-        fprintf(stderr, "[boots] %s: no es un P6PAK v1 valido\n", B.path);
-        free(file);
-        return 0;
-    }
-    const uint32_t n = rd32(file + 8);
+    const uint32_t n = rd32(head + 8);
     const uint64_t idx_end = 16ull + (uint64_t)n * 32ull;
     if (n > 65536u || idx_end > (uint64_t)flen) {
         fprintf(stderr, "[boots] %s: indice P6PAK invalido\n", B.path);
-        free(file);
+        fclose(f);
         return 0;
     }
+    uint8_t *index = n ? malloc((size_t)n * 32) : NULL;
+    const int read_ok = !n || (index && fread(index, 32, n, f) == n);
+    fclose(f);
+    if (!read_ok) { free(index); return 0; }
     typedef struct { uint32_t id, type, off, size, crc; } ent;
     ent *ents = n ? calloc(n, sizeof *ents) : NULL;
-    if (n && !ents) { free(file); return 0; }
+    B.tex = n ? calloc(MAX_BOOT_TEX, sizeof *B.tex) : NULL;
+    if (n && (!ents || !B.tex)) { free(ents); free(index); free(B.tex); B.tex = NULL; return 0; }
     uint32_t ne = 0;
     for (uint32_t i = 0; i < n; i++) {
-        const uint8_t *raw = file + 16 + 32 * (size_t)i;
+        const uint8_t *raw = index + 32 * (size_t)i;
         const uint32_t id = rd32(raw), type = rd32(raw + 4), flags = rd32(raw + 8);
         const uint32_t o = rd32(raw + 12), sz = rd32(raw + 16), crc = rd32(raw + 20);
         const uint32_t ver = rd32(raw + 24);
@@ -186,8 +190,10 @@ int pes6_boots_init(const char *root) {
         t->id = ents[i].id & 0xFFFFFFu;
         t->off = ents[i].off; t->size = ents[i].size; t->crc = ents[i].crc;
     }
+    free(index);
+    if (B.ntex) qsort(B.tex, (size_t)B.ntex, sizeof *B.tex, cmp_boot);
     int16_t *player = malloc(MAX_PLAYER * sizeof *player);
-    if (!player) { free(ents); free(file); B.ntex = 0; return 0; }
+    if (!player) { free(ents); free(B.tex); B.tex = NULL; B.ntex = 0; return 0; }
     memset(player, 0xFF, MAX_PLAYER * sizeof *player);
     B.player = player;
     for (uint32_t i = 0; i < ne; i++) {
@@ -195,15 +201,14 @@ int pes6_boots_init(const char *root) {
         if ((ents[i].id >> 24) != TYPE_BOOT_MAP) continue;
         const uint32_t pid = ents[i].id & 0xFFFFFFu;
         if (pid >= MAX_PLAYER) continue;
-        if (ents[i].size < 4) continue;
-        const uint8_t *p = file + ents[i].off;
-        uLong c = crc32(0L, Z_NULL, 0);
-        c = crc32(c, p, (uInt)ents[i].size);
-        if ((uint32_t)c != ents[i].crc) {
+        if (ents[i].size != 4) continue;
+        uint8_t *p = pak_read(B.path, ents[i].off, ents[i].size, ents[i].crc);
+        if (!p) {
             fprintf(stderr, "[boots] jugador %u: entrada de mapa con CRC malo\n", pid);
             continue;
         }
         const uint32_t bid = rd32(p);
+        free(p);
         const int ti = find_boot(bid);
         if (ti < 0) {
             fprintf(stderr, "[boots] jugador %u: textura de botin %u inexistente\n", pid, bid);
@@ -215,7 +220,6 @@ int pes6_boots_init(const char *root) {
         }
     }
     free(ents);
-    free(file);
     if (!B.nrules) {
         fprintf(stderr, "[boots] %s: sin asignaciones jugador->botin\n", B.path);
         B.on = 1;                    /* texturas presentes pero sin reglas: no hace nada */

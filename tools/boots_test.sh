@@ -28,7 +28,7 @@ grep -q "2 jugador(es)" "$T/inspect.log"
 # Importador nativo del launcher (C): mismo GDB -> otro PAK, y se prueba boots.c con ambos.
 gcc -O1 -Wall -Wextra -Werror -I"$ROOT/runtime/common" -I"$ROOT/third_party/psprecomp/include" \
     "$ROOT/tools/boots_import_test.c" "$ROOT/runtime/common/boots_import.c" \
-    "$ROOT/runtime/common/playerlist.c" "$ROOT/runtime/common/png.c" \
+    "$ROOT/runtime/common/playerlist.c" "$ROOT/runtime/common/confdir.c" "$ROOT/runtime/common/png.c" \
     -lz -lm -o "$T/boots_import_test"
 "$T/boots_import_test" "$T/gdb/boots" "$T/root/assets/boots_c.p6pak" 1 2 0
 python3 "$ROOT/tools/boots_pack.py" inspect "$T/root/assets/boots_c.p6pak" | tee "$T/inspect_c.log"
@@ -39,4 +39,20 @@ gcc -O1 -Wall -Wextra -Werror -I"$ROOT/runtime/common" -I"$ROOT/third_party/pspr
     -lz -lm -o "$T/boots_test"
 PES6_BOOTS_PAK="$T/root/assets/boots.p6pak" "$T/boots_test" "$T/root/assets/boots.p6pak" 0xFFBA3412
 PES6_BOOTS_PAK="$T/root/assets/boots_c.p6pak" "$T/boots_test" "$T/root/assets/boots_c.p6pak" 0xFFBA3412
+
+# Mas de 512 botines distintos: cada jugador con el suyo.
+mkdir -p "$T/many/boots"
+python3 - "$T/many/boots" <<'PY'
+import os, sys
+from PIL import Image
+d = sys.argv[1]
+with open(os.path.join(d, "map.txt"), "w") as f:
+    for i in range(1, 701):
+        Image.new("RGBA", (170, 256), (i & 255, i >> 8, 7, 255)).save(os.path.join(d, f"{i}.png"))
+        f.write(f'{i},"{i}.png"\n')
+PY
+python3 "$ROOT/tools/boots_pack.py" build "$T/many.p6pak" --gdb "$T/many/boots" > "$T/many.log"
+"$T/boots_test" "$T/many.p6pak" 0xFF0702BC 700 700
+"$T/boots_import_test" "$T/many/boots" "$T/many_c.p6pak" 700 700 0
+"$T/boots_test" "$T/many_c.p6pak" 0xFF0702BC 700 700
 echo "PASS"
