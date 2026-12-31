@@ -1057,6 +1057,43 @@ static void chunk_hook(void) {
     pthread_mutex_unlock(&g_mu);
 }
 
+/* Estados (piezas de un jugador) que se estan dibujando con un cuerpo P6M: solo esos necesitan la mano
+ * deformable, porque el P6M no carga mano fija. El cuerpo de PSP trae la suya. */
+#define P6M_STATES 256
+static struct { uint32_t state; uint64_t vblank; } g_p6m_state[P6M_STATES];
+static unsigned g_np6m_state;
+
+static void p6m_state_seen(uint32_t state) {
+    if (!state) return;
+    const uint64_t vb = psp_display_vblanks();
+    pthread_mutex_lock(&g_mu);
+    unsigned k = 0;
+    while (k < P6M_STATES && g_p6m_state[k].state != state) k++;
+    if (k == P6M_STATES) k = g_np6m_state++ % P6M_STATES;
+    g_p6m_state[k].state = state;
+    g_p6m_state[k].vblank = vb;
+    pthread_mutex_unlock(&g_mu);
+}
+
+/* 1 si alguna pieza de este jugador (ent+0x10 = su juego de estados) salio con P6M hace poco. */
+static int ent_uses_p6m(uint32_t ent) {
+    const uint32_t set = psp_read32(ent + 0x10);
+    if (!set) return 0;
+    const int n = (int8_t)psp_read8(set + 4);
+    const uint32_t pairs = psp_read32(set + 0x14);
+    if (n <= 0 || n > 8 || !pairs) return 0;
+    const uint64_t vb = psp_display_vblanks();
+    int used = 0;
+    pthread_mutex_lock(&g_mu);
+    for (int i = 0; i < n && !used; i++) {
+        const uint32_t state = psp_read32(pairs + 8u * (uint32_t)i + 4);
+        for (unsigned k = 0; k < P6M_STATES; k++)
+            if (g_p6m_state[k].state == state && vb - g_p6m_state[k].vblank <= 30) { used = 1; break; }
+    }
+    pthread_mutex_unlock(&g_mu);
+    return used;
+}
+
 static void parts_hook(void) {
     const uint32_t obj = psp_cpu.r[4];
     psp_orig_player_parts();
@@ -1266,7 +1303,6 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
     static int keep_boots = -1;
     if (keep_boots < 0) keep_boots = getenv("PES6_GAME_BOOTS") != NULL;
     if (keep_boots && r.node == NODE_BOOTS) return 0;
-    if (r.node == 0x65 && GAME_FIXED_HAND(r.cat)) { *mesh = NULL; return 1; }
     /* El modelo del kit (KITINFO +0x3C, o `model` de config.txt) manda: los cuerpos PSP de
      * muchos equipos son duplicados entre si y el hash no distingue cual de los modelos PS2
      * les toca. Asi todo equipo, tambien los sin licencia, usa el cuerpo PS2 y su UV de PS2
@@ -1356,8 +1392,10 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
     if (r.node == 0x7b) {
         /* Guante de frio estatico: solo jugador de campo con o[0x1FE] (frio + su ajuste). El
          * portero usa siempre su guante de portero deformable (entrada 5451 bloques 2/3). */
-        if (gk || !gloves) { *mesh = NULL; return 1; }
-        bits |= GLOVE_CATS;
+        /* El portero lleva el guante deformable: de este nodo solo va el puno (cat 53), que une la
+         * muneca con el guante. El jugador sin guantes de frio no lleva nada. */
+        if (!gk && !gloves) { *mesh = NULL; return 1; }
+        bits = gk ? (bits & ~GLOVE_CATS) | (1ull << 53) : bits | GLOVE_CATS;
     }
     {
         int pv = direct ? rec.player : g_draw_player;
@@ -1367,6 +1405,8 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
     }
     pes6_p6mbody *bm = body_get(model);
     if (!bm) { nomodel++; return 0; }
+    /* La mano fija de PSP se quita solo si este jugador sale con cuerpo P6M (los de PS2 no la cargan). */
+    if (r.node == 0x65 && GAME_FIXED_HAND(r.cat)) { *mesh = NULL; return 1; }
     if (!bits) { novis++; psp_nobits++; return 0; }
     if (r.node == NODE_BOOTS) bits |= stud_cats();
     if (!p6mbody_any(bm, r.node, bits)) { psp_nopiece++; return 0; }
@@ -1458,6 +1498,7 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
     drawn[slot].seq = seq;
     *mesh = out;
     pieces++;
+    p6m_state_seen(cbits_state);
     return 1;
 }
 
@@ -1481,6 +1522,7 @@ static void state_near_hook(void) {
      * pone el juego con frio + ajuste del jugador) usa el guante estatico y no deformables; sin
      * ellos usa la mano deformable. Portero (rol 0): siempre guante de portero deformable. */
     if (role != 0 && o[0x1FE]) return;
+    if (!ent_uses_p6m(ent)) return;       /* cuerpo de PSP: su mano fija, como la deja el juego */
     const uint32_t obj = psp_read32(ent + 16), regs = obj ? psp_read32(obj + 24) : 0;
     if (!regs) return;
     psp_write32(regs + 28, 1);
