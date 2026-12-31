@@ -26,8 +26,9 @@ static uint32_t r16(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8; }
 /* Los gestos de boca (0-6 y 14) van al 50 % de los de PC: es la apertura que se eligio viendolo en el
  * juego (con Falcao, 45 unidades en lo mas abierto). Los parpados y las cejas, enteros. */
 #define BOCA 0.5f
-#define LABIO_ARRIBA 372
-#define LABIO_ABAJO  441
+/* Par de labios (arriba, abajo): depende de la numeracion de cada malla (511/513/514/515 vertices). */
+static const uint16_t LABIOS[][2] = { { 372, 441 }, { 335, 359 }, { 415, 443 }, { 419, 310 },
+                                      { 370, 457 }, { 372, 450 }, { 370, 423 }, { 370, 449 } };
 #define MANDIBULA    1
 
 typedef struct {
@@ -208,13 +209,19 @@ static int pc_load(const char *path, pcmodel *m) {
     if (m->morph) {
         /* La boca cerrada en reposo, con el gesto de la mandibula (514 y 511 vertices: los indices
          * de los labios son los mismos; el tope 514 anterior saltaba los ajustes en Adebayor). */
-        if (nv > LABIO_ABAJO) {
-            const float *d = m->morph + (size_t)MANDIBULA * nv * 3;
-            const float hueco = m->v[8 * LABIO_ABAJO + 1] - m->v[8 * LABIO_ARRIBA + 1];
-            const float abre = d[3 * LABIO_ABAJO + 1] - d[3 * LABIO_ARRIBA + 1];
-            if (hueco > 0 && hueco < 200.0f && abre > 0)
+        /* vale el par que el gesto de la mandibula mueve como labios (el de arriba sube, el de abajo
+         * baja) y que estan en el mismo punto de ancho y fondo; si ninguno, queda la pose del .bin */
+        const float *d = m->morph + (size_t)MANDIBULA * nv * 3;
+        for (size_t i = 0; i < sizeof LABIOS / sizeof *LABIOS; i++) {
+            const uint32_t u = LABIOS[i][0], l = LABIOS[i][1];
+            if (u >= nv || l >= nv || d[3 * u + 1] >= -0.3f || d[3 * l + 1] <= 4.0f ||
+                fabsf(m->v[8 * u] - m->v[8 * l]) >= 2.0f || fabsf(m->v[8 * u + 2] - m->v[8 * l + 2]) >= 1.5f)
+                continue;
+            const float hueco = m->v[8 * l + 1] - m->v[8 * u + 1], abre = d[3 * l + 1] - d[3 * u + 1];
+            if (hueco > 0 && hueco < 200.0f)
                 for (uint32_t v = 0; v < nv; v++)
                     for (int a = 0; a < 3; a++) m->v[8 * (size_t)v + a] -= d[3 * (size_t)v + a] * (hueco / abre);
+            break;
         }
         for (int g = 0; g < MORPHS; g++) {
             if (g > 6 && g != 14) continue;

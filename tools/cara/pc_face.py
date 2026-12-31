@@ -168,20 +168,27 @@ def boca_psp(V, tira):
 
 # la cara de PC trae los labios algo separados en reposo y las de PSP cerrados; los pesos de los gestos
 # del juego parten de la boca cerrada. Se cierra con el propio gesto 1 (mandibula) de la cara.
-_LABIO_ARRIBA, _LABIO_ABAJO, _MANDIBULA = 372, 441, 1
+# par de labios (arriba, abajo) segun la numeracion de cada malla (511/513/514/515 vertices)
+_LABIOS = ((372, 441), (335, 359), (415, 443), (419, 310), (370, 457), (372, 450), (370, 423), (370, 449))
+_MANDIBULA = 1
 
 
 def cerrar_boca(V, gestos):
-    if len(V) <= _LABIO_ABAJO or _MANDIBULA not in gestos:
+    if _MANDIBULA not in gestos:
         return 0.0
     iv, dv = gestos[_MANDIBULA]
     d = np.zeros((len(V), 3))
     d[list(iv)] = dv
-    hueco, abre = V[_LABIO_ABAJO, 1] - V[_LABIO_ARRIBA, 1], d[_LABIO_ABAJO, 1] - d[_LABIO_ARRIBA, 1]
-    if hueco <= 0 or hueco >= 200.0 or abre <= 0:
-        return 0.0
-    V[:, :3] -= d * (hueco / abre)
-    return float(hueco / abre)
+    for u, l in _LABIOS:
+        if max(u, l) >= len(V) or d[u, 1] >= -0.3 or d[l, 1] <= 4.0 or \
+                abs(V[u, 0] - V[l, 0]) >= 2.0 or abs(V[u, 2] - V[l, 2]) >= 1.5:
+            continue
+        hueco, abre = V[l, 1] - V[u, 1], d[l, 1] - d[u, 1]
+        if hueco <= 0 or hueco >= 200.0:
+            return 0.0
+        V[:, :3] -= d * (hueco / abre)
+        return float(hueco / abre)
+    return 0.0
 
 
 # los gestos de boca van al 50 % de los de PC: la apertura elegida en el juego (Falcao: 45 unidades)
