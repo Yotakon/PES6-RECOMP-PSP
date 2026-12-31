@@ -153,15 +153,43 @@ static int map_line(char *line, int *id, char **file) {
     if (*p < '0' || *p > '9') return 0;
     *id = (int)strtol(p, &p, 10);
     while (*p == ' ' || *p == '\t') p++;
-    if (*p++ != ',') return 0;
+    if (*p == ',') p++;
+    else if (*p != '"') return 0;                        /* hay lineas sin la coma */
     while (*p == ' ' || *p == '\t') p++;
     char *end;
-    if (*p == '"') { p++; end = strchr(p, '"'); if (!end) return 0; }
-    else { end = p + strcspn(p, ",\r\n"); while (end > p && (end[-1] == ' ' || end[-1] == '\t')) end--; }
+    if (*p == '"') p++, end = strchr(p, '"');
+    else end = NULL;
+    if (!end) {                                          /* sin comillas, o sin la de cierre */
+        end = p + strcspn(p, ",\r\n");
+        while (end > p && (end[-1] == ' ' || end[-1] == '\t')) end--;
+    }
     *end = 0;
     for (char *c = p; *c; c++) if (*c == '\\') *c = '/';
     *file = p;
     return *id > 0 && *id <= 65535 && ends_with_ci(p, ".bin");
+}
+
+/* Los map.txt vienen de Windows: la ruta puede no coincidir en mayusculas con el archivo. */
+static void path_ci(char *dst, size_t cap, const char *dir, const char *rel) {
+    snprintf(dst, cap, "%s", dir);
+    while (*rel) {
+        const size_t n = strcspn(rel, "/");
+        char name[256];
+        snprintf(name, sizeof name, "%.*s", (int)(n < 255 ? n : 255), rel);
+        DIR *d = opendir(dst);
+        struct dirent *e;
+        while (d && (e = readdir(d)) != NULL)
+            if (!strcasecmp(e->d_name, name)) {
+                const int exact = !strcmp(e->d_name, name);
+                if (!exact) snprintf(name, sizeof name, "%.255s", e->d_name);
+                break;
+            }
+        if (d) closedir(d);
+        const size_t at = strlen(dst);
+        snprintf(dst + at, cap - at, "/%s", name);
+        rel += n;
+        while (*rel == '/') rel++;
+    }
 }
 
 /* Recorre <dir>/map.txt: para cada jugador, la ruta de su cara o de su pelo. Gana la primera linea. */
@@ -185,7 +213,7 @@ static void heads_from_map(pes6_conv_job *j, const char *dir, int is_hair) {
             j->nitems++;
         }
         char *dst = is_hair ? j->heads[i].hair : j->heads[i].face;
-        if (!dst[0]) snprintf(dst, sizeof j->heads[i].face, "%s/%s", dir, file);
+        if (!dst[0]) path_ci(dst, sizeof j->heads[i].face, dir, file);
     }
     fclose(f);
 }
@@ -406,7 +434,7 @@ int pes6_conv_step(pes6_conv_job *j) {
         const int r = pes6_pcface_convert_head(h->face, h->hair[0] ? h->hair : NULL, stem);
         if (r > 0) j->done++; else j->failed++;
         snprintf(j->msg, sizeof j->msg, "%d.p6m: %s", h->id,
-                 r <= 0 ? "no convertido" : h->hair[0] ? "cara y pelo" : "solo cara");
+                 r <= 0 ? "no convertido" : r == 2 ? "solo cara (pelo no leido)" : h->hair[0] ? "cara y pelo" : "solo cara");
         return j->cur >= j->nitems ? 1 : 0;
     }
     if (j->cur < j->nitems) {

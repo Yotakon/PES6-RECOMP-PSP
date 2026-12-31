@@ -40,20 +40,27 @@ typedef struct {
 
 static void pc_free(pcmodel *m) { free(m->v); free(m->idx); free(m->morph); free(m->tex); memset(m, 0, sizeof *m); }
 
+/* Hay .bin de mods con los tamanos de la cabecera mal (comprimido u original, de mas o de menos) o
+ * con el final del zlib cortado: se descomprime lo que haya en el archivo y los limites de pc_load
+ * deciden si la malla y la textura estan enteras. No se rellena nada. */
 static uint8_t *unpack(const char *path, size_t *out) {
     FILE *f = fopen(path, "rb");
     if (!f) return NULL;
-    uint8_t head[32], *in = NULL, *z = NULL;
-    if (fread(head, 1, 32, f) != 32) goto end;
-    const uint32_t comp = r32(head + 4), orig = r32(head + 8);
-    if (comp < 8 || comp > 0x400000 || orig < 64 || orig > 0x400000) goto end;
-    in = malloc(comp); z = malloc(orig);
-    uLongf got = orig;
-    if (!in || !z || fread(in, 1, comp, f) != comp || uncompress(z, &got, in, comp) != Z_OK) { free(z); z = NULL; goto end; }
-    *out = got;
-end:
-    free(in);
+    const size_t cap = 0x400000;
+    uint8_t *in = malloc(cap), *z = malloc(cap);
+    size_t n = in ? fread(in, 1, cap, f) : 0, got = 0;
     fclose(f);
+    z_stream s = { 0 };
+    if (z && n > 40 && inflateInit(&s) == Z_OK) {
+        s.next_in = in + 32; s.avail_in = (uInt)(n - 32);
+        s.next_out = z; s.avail_out = (uInt)cap;
+        const int r = inflate(&s, Z_FINISH);
+        if (r == Z_STREAM_END || r == Z_BUF_ERROR) got = s.total_out;
+        inflateEnd(&s);
+    }
+    free(in);
+    if (got < 64) { free(z); return NULL; }
+    *out = got;
     return z;
 }
 
@@ -90,7 +97,7 @@ static int pc_load(const char *path, pcmodel *m) {
     const size_t len = o1 - o0;
     const uint32_t vb = r32(p + 0x10), ib = r32(p + 0x14), tabla = r32(p + 0x18);
     if (vb > len - 16 || ib > len - 2) goto end;
-    const uint32_t nv = r16(p + vb + 8), stride = r16(p + vb + 10), k = r16(p + ib);
+    const uint32_t nv = r16(p + vb + 8), stride = p[vb + 10], k = r16(p + ib);
     if (nv < 3 || nv > 8000 || stride < 32 || stride > 64 || k < 3 || (size_t)ib + 2 + 2 * (size_t)k > len ||
         (size_t)vb + 16 + (size_t)nv * stride > len) goto end;
 
@@ -124,15 +131,19 @@ static int pc_load(const char *path, pcmodel *m) {
             if (p[pos] != 0x07 || !m || tried[m]) continue;
             tried[m] = 1;
             uint32_t tmp_l[8], n = 0, sum_tl = 0, sum_tv = 0;
+            int dentro = 1;                 /* cada grupo usa solo vertices de su rango */
             for (size_t q = tabla; q + 10 <= hdr_end && n < 8; q++) {
                 if (p[q] != 0x07 || p[q + 1] != m) continue;
                 const uint32_t tl = r16(p + q + 2), vsr = r16(p + q + 4), tv = r16(p + q + 6);
                 if (tl && tl <= k && tv && vsr + tv <= nv) {
+                    for (uint32_t i = sum_tl; i < sum_tl + tl && i < k; i++)
+                        if (ix[i] < vsr || ix[i] >= vsr + tv) dentro = 0;
                     tmp_l[n++] = tl; sum_tl += tl; sum_tv += tv;
                     q += 9;
                 }
             }
-            if (n && sum_tl == k && sum_tv == nv) { memcpy(largo, tmp_l, n * sizeof *largo); nl = n; }
+            /* en muchos pelos los grupos comparten vertices: ahi las sumas de tv pasan de nv */
+            if (n && sum_tl == k && (sum_tv == nv || dentro)) { memcpy(largo, tmp_l, n * sizeof *largo); nl = n; }
         }
     }
     if (!nl) { nl = 1; largo[0] = k; }
@@ -439,10 +450,15 @@ int pes6_pcface_convert_bin(const char *in_bin, const char *out_stem) {
 int pes6_pcface_convert_head(const char *face_bin, const char *hair_bin, const char *out_stem) {
     pcmodel face, hair;
     if (!pc_load(face_bin, &face)) return -1;
-    if (hair_bin && !pc_load(hair_bin, &hair)) { pc_free(&face); return -1; }
+    /* un pelo que falta o no se lee no descarta la cara */
+    int bad_hair = 0;
+    if (hair_bin && !pc_load(hair_bin, &hair)) {
+        fprintf(stderr, "[pcface] pelo no leido: %s\n", hair_bin);
+        hair_bin = NULL; bad_hair = 1;
+    }
     const int ok = write_p6m(out_stem, &face, hair_bin ? &hair : NULL);
     if (ok) fprintf(stderr, "[pcface] %s + %s -> %s.p6m\n", face_bin, hair_bin ? hair_bin : "(sin pelo)", out_stem);
     pc_free(&face);
     if (hair_bin) pc_free(&hair);
-    return ok ? 1 : -1;
+    return ok ? (bad_hair ? 2 : 1) : -1;
 }
