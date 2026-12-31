@@ -9,5 +9,7 @@
 int pes6_pcface_convert(const char *mods, int *failed);
 /* Convierte un unico .bin a <out_stem>.p6m; 1 ok, -1 error. */
 int pes6_pcface_convert_bin(const char *in_bin, const char *out_stem);
+/* Cara + pelo (hair_bin puede ser NULL) en una sola cabeza <out_stem>.p6m; 1 ok, -1 error. */
+int pes6_pcface_convert_head(const char *face_bin, const char *hair_bin, const char *out_stem);
 
 #endif

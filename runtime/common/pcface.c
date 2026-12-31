@@ -247,44 +247,56 @@ static uint32_t *make_atlas(const pcmodel *m, int *w_out, int *h_out) {
     return px;
 }
 
-static int write_p6m(const char *stem, const pcmodel *m) {
-    p6m_model M;
-    p6m_model_init(&M);
-    M.nv = m->nv; M.nt = m->nt; M.nsec = 1;
-    M.pos = malloc((size_t)m->nv * 3 * sizeof(float));
-    M.nrm = malloc((size_t)m->nv * 3 * sizeof(float));
-    M.uv = malloc((size_t)m->nv * 2 * sizeof(float));
-    M.rgba = malloc((size_t)m->nv * 4);
-    M.joints = calloc((size_t)m->nv, 4);
-    M.weights = calloc((size_t)m->nv, 4);
-    M.idx = malloc((size_t)m->nt * 3 * sizeof(uint32_t));
-    M.sec = calloc(1, sizeof(p6m_section));
-    M.mats = calloc(1, sizeof(p6m_mat));
-    if (!M.pos || !M.nrm || !M.uv || !M.rgba || !M.joints || !M.weights || !M.idx || !M.sec || !M.mats) {
-        p6m_model_free(&M); return 0;
-    }
+/* Añade una pieza (cara o pelo) a la cabeza: vertices, indices, seccion, material y atlas. */
+static int add_piece(p6m_model *M, const pcmodel *m, const char *mat_name, uint32_t node) {
+    const uint32_t base = M->nv, first = M->nt * 3, k = M->nsec;
     for (uint32_t i = 0; i < m->nv; i++) {
         const float *s = m->v + 8 * (size_t)i;
+        const uint32_t o = base + i;
         float n = sqrtf(s[3] * s[3] + s[4] * s[4] + s[5] * s[5]);
         if (n < 1e-9f) n = 1e-9f;
-        M.pos[3*i] = s[0] * UNIT; M.pos[3*i+1] = s[1] * UNIT; M.pos[3*i+2] = s[2] * UNIT;
-        M.uv[2*i] = s[6]; M.uv[2*i+1] = s[7];
-        M.nrm[3*i] = s[3] / n; M.nrm[3*i+1] = s[4] / n; M.nrm[3*i+2] = s[5] / n;
-        M.rgba[4*i] = M.rgba[4*i+1] = M.rgba[4*i+2] = M.rgba[4*i+3] = 255;
+        M->pos[3*o] = s[0] * UNIT; M->pos[3*o+1] = s[1] * UNIT; M->pos[3*o+2] = s[2] * UNIT;
+        M->uv[2*o] = s[6]; M->uv[2*o+1] = s[7];
+        M->nrm[3*o] = s[3] / n; M->nrm[3*o+1] = s[4] / n; M->nrm[3*o+2] = s[5] / n;
+        M->rgba[4*o] = M->rgba[4*o+1] = M->rgba[4*o+2] = M->rgba[4*o+3] = 255;
     }
-    memcpy(M.idx, m->idx, (size_t)m->nt * 3 * sizeof(uint32_t));
-    M.sec[0].node = 8; M.sec[0].mat = 0; M.sec[0].index_count = m->nt * 3;
-    p6m_mat_default(&M.mats[0]);
-    strcpy(M.mats[0].name, "default");
-    M.mats[0].tex = -1;
-    M.nmats = 1;
+    for (size_t i = 0; i < (size_t)m->nt * 3; i++) M->idx[first + i] = m->idx[i] + base;
+    M->nv += m->nv; M->nt += m->nt;
+    p6m_mat mat;
+    p6m_mat_default(&mat);
+    snprintf(mat.name, sizeof mat.name, "%s", mat_name);
     int aw = 0, ah = 0;
     uint32_t *atlas = make_atlas(m, &aw, &ah);
-    if (atlas) {
-        if (p6m_add_tex_rgba(&M, (const uint8_t *)atlas, aw, ah) >= 0) M.mats[0].tex = 0;
-        free(atlas);
+    if (!atlas) return 0;
+    mat.tex = p6m_add_tex_rgba(M, (const uint8_t *)atlas, aw, ah);
+    free(atlas);
+    if (mat.tex < 0 || p6m_add_mat(M, &mat) < 0) return 0;
+    M->sec[k].node = node; M->sec[k].mat = k;
+    M->sec[k].first_index = first; M->sec[k].index_count = m->nt * 3;
+    M->nsec = k + 1;
+    return 1;
+}
+
+/* <stem>.p6m: la cara sola (hair == NULL) o la cabeza completa, con materiales "cara" y "pelo"
+ * (la misma estructura que tools/cara/pc_face.py --pelo). */
+static int write_p6m(const char *stem, const pcmodel *m, const pcmodel *hair) {
+    p6m_model M;
+    p6m_model_init(&M);
+    const size_t nv = (size_t)m->nv + (hair ? hair->nv : 0), nt = (size_t)m->nt + (hair ? hair->nt : 0);
+    M.pos = malloc(nv * 3 * sizeof(float));
+    M.nrm = malloc(nv * 3 * sizeof(float));
+    M.uv = malloc(nv * 2 * sizeof(float));
+    M.rgba = malloc(nv * 4);
+    M.joints = calloc(nv, 4);
+    M.weights = calloc(nv, 4);
+    M.idx = malloc(nt * 3 * sizeof(uint32_t));
+    M.sec = calloc(2, sizeof(p6m_section));
+    if (!M.pos || !M.nrm || !M.uv || !M.rgba || !M.joints || !M.weights || !M.idx || !M.sec ||
+        !add_piece(&M, m, hair ? "cara" : "default", hair ? 0x9001 : 8) ||
+        (hair && !add_piece(&M, hair, "pelo", 0x9002))) {
+        p6m_model_free(&M); return 0;
     }
-    if (m->morph) {
+    if (m->morph) {                     /* los gestos son solo de la cara (sus vertices van primero) */
         M.part[0] = m->part[0]; M.part[1] = m->part[1]; M.part[2] = m->part[2];
         M.morph = calloc(MORPHS, sizeof(p6m_morph_chan));
         if (M.morph) {
@@ -310,7 +322,7 @@ static int write_p6m(const char *stem, const pcmodel *m) {
             }
         }
     }
-    M.profile = P6M_PROFILE_SIMPLE;
+    M.profile = hair ? P6M_PROFILE_FULL : P6M_PROFILE_SIMPLE;
     snprintf(M.source, sizeof M.source, "pcface:%s", stem);
     char path[960], err[160] = "";
     snprintf(path, sizeof path, "%s.p6m", stem);
@@ -377,7 +389,7 @@ static int convert_dir(const char *dir, int depth, int *failed) {
         pcmodel m;
         if (!pc_load(path, &m)) { (*failed)++; fprintf(stderr, "[pcface] %s: no es un .bin de PC\n", path); continue; }
         path[strlen(path) - 4] = 0;
-        if (write_p6m(path, &m)) {
+        if (write_p6m(path, &m, NULL)) {
             done++;
             fprintf(stderr, "[pcface] %s: %u vertices, %u triangulos%s\n", path, m.nv, m.nt, m.morph ? ", con gestos" : "");
         } else {
@@ -418,8 +430,19 @@ int pes6_pcface_convert(const char *mods, int *failed) {
 int pes6_pcface_convert_bin(const char *in_bin, const char *out_stem) {
     pcmodel m;
     if (!pc_load(in_bin, &m)) return -1;
-    const int ok = write_p6m(out_stem, &m);
+    const int ok = write_p6m(out_stem, &m, NULL);
     if (ok) fprintf(stderr, "[pcface] %s -> %s.p6m\n", in_bin, out_stem);
     pc_free(&m);
+    return ok ? 1 : -1;
+}
+
+int pes6_pcface_convert_head(const char *face_bin, const char *hair_bin, const char *out_stem) {
+    pcmodel face, hair;
+    if (!pc_load(face_bin, &face)) return -1;
+    if (hair_bin && !pc_load(hair_bin, &hair)) { pc_free(&face); return -1; }
+    const int ok = write_p6m(out_stem, &face, hair_bin ? &hair : NULL);
+    if (ok) fprintf(stderr, "[pcface] %s + %s -> %s.p6m\n", face_bin, hair_bin ? hair_bin : "(sin pelo)", out_stem);
+    pc_free(&face);
+    if (hair_bin) pc_free(&hair);
     return ok ? 1 : -1;
 }

@@ -47,6 +47,8 @@ static int ends_with_ci(const char *s, const char *suf) {
 }
 
 /* ---- trabajo de conversion -------------------------------------------------- */
+struct head { int id; char face[1600], hair[1600]; };
+
 struct pes6_conv_job {
     int type;
     int map_mode;                    /* balones: items son map.txt de balls */
@@ -56,6 +58,7 @@ struct pes6_conv_job {
     int done, failed, skipped, total;
     char msg[200];
     char **maps; int nmaps;
+    struct head *heads;              /* caras PC con map.txt: items es NULL y se avanza por cabezas */
 };
 
 static int list_add(char ***list, int *n, const char *s) {
@@ -140,6 +143,75 @@ static void copy_map_file(const char *in_file, const char *out_file) {
     remove(tmp);
 }
 
+
+/* ---- caras y pelos PC emparejados por los map.txt ---- */
+/* Una linea de Kitserver: <id>,"archivo.bin"[,transparencia]. */
+static int map_line(char *line, int *id, char **file) {
+    char *p = line;
+    if (!strncmp(p, "\xef\xbb\xbf", 3)) p += 3;
+    while (*p == ' ' || *p == '\t') p++;
+    if (*p < '0' || *p > '9') return 0;
+    *id = (int)strtol(p, &p, 10);
+    while (*p == ' ' || *p == '\t') p++;
+    if (*p++ != ',') return 0;
+    while (*p == ' ' || *p == '\t') p++;
+    char *end;
+    if (*p == '"') { p++; end = strchr(p, '"'); if (!end) return 0; }
+    else { end = p + strcspn(p, ",\r\n"); while (end > p && (end[-1] == ' ' || end[-1] == '\t')) end--; }
+    *end = 0;
+    for (char *c = p; *c; c++) if (*c == '\\') *c = '/';
+    *file = p;
+    return *id > 0 && *id <= 65535 && ends_with_ci(p, ".bin");
+}
+
+/* Recorre <dir>/map.txt: para cada jugador, la ruta de su cara o de su pelo. Gana la primera linea. */
+static void heads_from_map(pes6_conv_job *j, const char *dir, int is_hair) {
+    char path[1500], line[1024];
+    snprintf(path, sizeof path, "%s/map.txt", dir);
+    FILE *f = fopen(path, "rb");
+    if (!f) return;
+    while (fgets(line, sizeof line, f)) {
+        int id, i = 0;
+        char *file;
+        if (!map_line(line, &id, &file)) continue;
+        while (i < j->nitems && j->heads[i].id != id) i++;
+        if (i == j->nitems) {
+            if (is_hair) continue;                      /* pelo sin cara: no forma cabeza */
+            struct head *q = realloc(j->heads, (size_t)(i + 1) * sizeof *q);
+            if (!q) break;
+            j->heads = q;
+            memset(&q[i], 0, sizeof q[i]);
+            q[i].id = id;
+            j->nitems++;
+        }
+        char *dst = is_hair ? j->heads[i].hair : j->heads[i].face;
+        if (!dst[0]) snprintf(dst, sizeof j->heads[i].face, "%s/%s", dir, file);
+    }
+    fclose(f);
+}
+
+/* Cada .../faces/map.txt de la entrada se une con el .../hair/map.txt hermano. */
+static void heads_scan(pes6_conv_job *j) {
+    for (int m = 0; m < j->nmaps; m++) {
+        char dir[1500];
+        snprintf(dir, sizeof dir, "%s/%s", j->in, j->maps[m]);
+        *strrchr(dir, '/') = 0;                          /* la carpeta del map.txt */
+        char *base = strrchr(dir, '/');
+        if (!base || strcasecmp(base + 1, "faces")) continue;
+        heads_from_map(j, dir, 0);
+        *base = 0;
+        DIR *d = opendir(dir);                           /* "hair" con cualquier mayuscula */
+        if (!d) continue;
+        struct dirent *e;
+        while ((e = readdir(d)) != NULL) {
+            if (strcasecmp(e->d_name, "hair")) continue;
+            char hdir[1500];
+            snprintf(hdir, sizeof hdir, "%s/%.200s", dir, e->d_name);
+            heads_from_map(j, hdir, 1);
+        }
+        closedir(d);
+    }
+}
 
 /* ---- caras PES 2019/2020/2021: carpetas de mod y dt00 comun ---- */
 static int tiene_face_y_tex(const char *root) {
@@ -242,6 +314,20 @@ pes6_conv_job *pes6_conv_start(int type, const char *in_dir, const char *out_dir
     if (type == PES6_CONV_PCFACE || type == PES6_CONV_PCBALL) {
         if (!mkdir_p(out_dir)) { snprintf(err, errlen, "no puedo crear la carpeta de salida"); free(j); return NULL; }
         scan_tree(in_dir, "", 0, &j->items, &j->nitems, &j->maps, &j->nmaps);
+        if (type == PES6_CONV_PCFACE) {
+            const int nbins = j->nitems;
+            j->nitems = 0;
+            heads_scan(j);
+            if (j->nitems) {
+                for (int i = 0; i < nbins; i++) free(j->items[i]);
+                free(j->items);
+                j->items = NULL;
+                j->total = j->nitems;
+                snprintf(j->msg, sizeof j->msg, "%s", "Listo");
+                return j;
+            }
+            j->nitems = nbins;                          /* sin map.txt: un .p6m por cada .bin */
+        }
         if (type == PES6_CONV_PCBALL) {
             /* Si hay map.txt de balones, el conversion lee el mapa: un .p6m por balon con su
              * nombre del selector y su textura, aunque compartan modelo. */
@@ -312,6 +398,17 @@ int pes6_conv_step(pes6_conv_job *j) {
         if (j->cur >= j->nitems) return 1;
         return 0;
     }
+    if (j->heads) {
+        if (j->cur >= j->nitems) return 1;
+        const struct head *h = &j->heads[j->cur++];
+        char stem[900];
+        snprintf(stem, sizeof stem, "%s/%d", j->out, h->id);
+        const int r = pes6_pcface_convert_head(h->face, h->hair[0] ? h->hair : NULL, stem);
+        if (r > 0) j->done++; else j->failed++;
+        snprintf(j->msg, sizeof j->msg, "%d.p6m: %s", h->id,
+                 r <= 0 ? "no convertido" : h->hair[0] ? "cara y pelo" : "solo cara");
+        return j->cur >= j->nitems ? 1 : 0;
+    }
     if (j->cur < j->nitems) {
         const char *rel = j->items[j->cur++];
         char inpath[1200], outbase[1200];
@@ -359,9 +456,10 @@ void pes6_conv_status(const pes6_conv_job *j, int *done, int *total, int *failed
 
 void pes6_conv_free(pes6_conv_job *j) {
     if (!j) return;
-    for (int i = 0; i < j->nitems; i++) free(j->items[i]);
+    for (int i = 0; j->items && i < j->nitems; i++) free(j->items[i]);
     free(j->items);
     for (int i = 0; i < j->nmaps; i++) free(j->maps[i]);
     free(j->maps);
+    free(j->heads);
     free(j);
 }
