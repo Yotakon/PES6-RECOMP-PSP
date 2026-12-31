@@ -634,8 +634,12 @@ const pes6_ge_mesh *pes6_p6mbody_mesh_live(pes6_p6mbody *b, int node, uint64_t c
 
 #define RANGES 2048
 #define STATES 512
-#define MODELS 149
+#define MODELS 150                       /* 149 de partido y el de entrenamiento */
 #define BODY_FIRST_ID 996
+#define MODEL_TRAINING 149               /* PSP 1128 / PS2 body0995: el unico cuerpo del entrenamiento */
+#define BODY_TRAINING_ID 995
+
+static int body_file_id(int model) { return model == MODEL_TRAINING ? BODY_TRAINING_ID : BODY_FIRST_ID + model; }
 #define BLOCKS 64
 #define NODE_BOOTS 0x70
 /* Los tacos son cuatro juegos aparte en el modelo PC (categorias 49..52). PS2 (0x002D0E20) elige
@@ -857,7 +861,7 @@ static void identify(uint32_t block, uint32_t chunk, uint32_t size) {
         if (m == g_block[k].model) return;
         if (!body_available(m)) continue;
         g_block[k].model = m;
-        fprintf(stderr, "[p6mbody] bloque %08x: modelo %d (body%04d.p6m)\n", block, m, BODY_FIRST_ID + m);
+        fprintf(stderr, "[p6mbody] bloque %08x: modelo %d (body%04d.p6m)\n", block, m, body_file_id(m));
         return;
     }
     g_block[k].model = -1;
@@ -1541,12 +1545,12 @@ void pes6_p6mbody_init(const char *root) {
             if (e->d_name[0] == '.' || !ends_p6m(e->d_name)) continue;
             int id = -1, n = 0;
             if (sscanf(e->d_name, "body%d.p6m%n", &id, &n) != 1 || e->d_name[n] != '\0') continue;
-            if (id < BODY_FIRST_ID || id >= BODY_FIRST_ID + MODELS) continue;
+            if (id != BODY_TRAINING_ID && (id < BODY_FIRST_ID || id >= BODY_FIRST_ID + MODEL_TRAINING)) continue;
             char path[1600];
             snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
             struct stat st;
             if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) continue;
-            const int m = id - BODY_FIRST_ID;
+            const int m = id == BODY_TRAINING_ID ? MODEL_TRAINING : id - BODY_FIRST_ID;
             if (g_slot[m].path[0]) continue;
             snprintf(g_slot[m].path, sizeof g_slot[m].path, "%s", path);
             g_body_assets++;

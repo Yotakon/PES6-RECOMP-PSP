@@ -7,6 +7,7 @@ import sys
 import zlib
 
 SECTOR, MODELS = 2048, 149
+TRAINING = 1128          # cuerpo único del entrenamiento (peto); se anota como modelo MODELS (149)
 
 
 def fnv(data):
@@ -49,8 +50,8 @@ def main(path):
     table = {}
     with open(path, "rb") as f:
         toc = entries(f)
-        for model in range(MODELS):
-            off, size = toc[1129 + model]
+        for model, entry in [(m, 1129 + m) for m in range(MODELS)] + [(MODELS, TRAINING)]:
+            off, size = toc[entry]
             f.seek(off)
             data = zlib.decompressobj().decompress(f.read(size)[0x20:])
             for block in vertex_blocks(data):
