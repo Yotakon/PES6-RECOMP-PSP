@@ -2185,10 +2185,30 @@ static void hub_draw(const pes6_launcher *l, uint32_t *px) {
 
 static int is_level(int kind) { return kind == ROW_VOL || kind == ROW_VOLMUS || kind == ROW_VOLAMB; }
 
-static void cat_draw(const pes6_launcher *l, uint32_t *px) {
+/* The dimmed hub behind a category's window is painted once: it only follows the hub's own state. */
+static void cat_under(const pes6_launcher *l, uint32_t *px) {
+    static uint32_t *page;
+    static int page_k, was[5];
+    const int now[5] = { pes6_lang, l->hub_sel, l->upd, l->online, l->android };
+    if (page_k != STAMP) {
+        free(page);
+        page = (uint32_t *)malloc(sizeof(uint32_t) * (size_t)BW * (size_t)BH);
+        page_k = page ? STAMP : 0;
+        was[0] = -1;
+    }
+    if (page && !memcmp(was, now, sizeof was)) {
+        memcpy(px, page, sizeof(uint32_t) * (size_t)BW * (size_t)BH);
+        return;
+    }
     hub_draw(l, px);
     at(0, 0);
     rrect(px, 0, 0, CW, CH, 0, 0, RAW(0, 0, 0), 0.74f);
+    g_moving = 0;                                   /* nothing slides behind the window */
+    if (page) { memcpy(page, px, sizeof(uint32_t) * (size_t)BW * (size_t)BH); memcpy(was, now, sizeof was); }
+}
+
+static void cat_draw(const pes6_launcher *l, uint32_t *px) {
+    cat_under(l, px);
     at(EX, EY);
     rrect2(px, WIN_X, WIN_Y, WIN_W, WIN_H, 10, 0, RAW(26, 25, 22), RAW(12, 12, 11), 0.98f);
     rrect(px, WIN_X, WIN_Y, WIN_W, WIN_H, 10, 0.8f, RAW(210, 180, 35), 0.8f);
@@ -3485,6 +3505,7 @@ static int notice_update(pes6_launcher *l, uint32_t pressed, int tap, float x, f
 
 static void page_draw(const pes6_launcher *l, uint32_t *px);
 static void models_draw(const pes6_launcher *l, uint32_t *px);
+static void home_draw(const pes6_launcher *l, uint32_t *px);
 static int models_update(pes6_launcher *l, uint32_t pressed, int tap, float x, float y);
 
 void pes6_launcher_draw(const pes6_launcher *l, uint32_t *px, int scale) {
@@ -3506,7 +3527,34 @@ static void page_draw(const pes6_launcher *l, uint32_t *px) {
     if (l->page == 3) { online_draw(l, px); return; }
     if (l->page == 2) { patches_draw(l, px); return; }
     if (l->page) { controls_draw(l, px); return; }
+    home_draw(l, px);
+}
+
+/* The hub and its windows are painted again only when something in them changes (or a long text
+ * is sliding): painting them on every frame is what made the menu slow. */
+static void home_draw(const pes6_launcher *l, uint32_t *px) {
+    static uint32_t *page;
+    static int page_k, valid;
+    static struct { pes6_launcher l; pes6_settings s; int lang; char iso[256], help[256]; } was, now;
+    memset(&now, 0, sizeof now);
+    memcpy(&now.l, l, sizeof now.l);
+    memcpy(&now.s, l->s, sizeof now.s);
+    now.lang = pes6_lang;
+    if (l->iso) snprintf(now.iso, sizeof now.iso, "%s", l->iso);
+    if (l->iso_help) snprintf(now.help, sizeof now.help, "%s", l->iso_help);
+    if (page_k != STAMP) {
+        free(page);
+        page = (uint32_t *)malloc(sizeof(uint32_t) * (size_t)BW * (size_t)BH);
+        page_k = page ? STAMP : 0;
+        valid = 0;
+    }
+    if (page && valid && !memcmp(&was, &now, sizeof was)) {
+        memcpy(px, page, sizeof(uint32_t) * (size_t)BW * (size_t)BH);
+        return;
+    }
+    g_moving = 0;
     if (l->cat) cat_draw(l, px); else hub_draw(l, px);
+    if (page) { memcpy(page, px, sizeof(uint32_t) * (size_t)BW * (size_t)BH); memcpy(&was, &now, sizeof was); valid = !g_moving; }
 }
 
 /* ---- the touch controls' editor ------------------------------------------------------------ */
