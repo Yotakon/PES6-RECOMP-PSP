@@ -36,6 +36,7 @@
 #include <stdatomic.h>
 #include <unistd.h>
 #include <stdlib.h>
+#include <stddef.h>
 #include <string.h>
 
 /* PES6_GE_PROFILE: keep the pipeline stages out of line so a sampling profiler can tell
@@ -1321,7 +1322,7 @@ typedef struct {
     int size;                    /* bytes per vertex (one morph target) */
 } vformat;
 
-GE_STAGE static void vformat_decode(uint32_t vt, vformat *f) {
+static inline __attribute__((always_inline)) void vformat_decode(uint32_t vt, vformat *f) {
     static const int SZ[4] = { 0, 1, 2, 4 };
     f->tc = (int)(vt & 3);
     f->col = (int)((vt >> 2) & 7);
@@ -1508,6 +1509,41 @@ static float g_xf_morph[36];         /* lo propio del bloque en modo 3 (mesh_dra
 /* The block the vertex shader reads for one skinned draw, laid out as vec4 arrays (std140): eight
  * bone matrices (four columns each), the world matrix, the four lights, the material and the fog
  * row. It mirrors what light_vertex does, so the GPU and the CPU agree. Returns its index, or -1. */
+/* Las entradas del último bloque, tal cual: si no cambia ninguna, el bloque saldría idéntico y no hace
+ * falta escribirlo (en partido, ~9 de cada 10 llamadas). Todo lo que xf_block_new lee está aquí. */
+static struct {
+    uint32_t head[6];                /* modo, color por vértice, material alfa, lit, niebla, nº de luces */
+    float m[16], world[12], bone[96];
+    float light[4][13];              /* vshared.light[i], tal cual */
+    float mat[15];                   /* de emissive a nsign */
+    float fog[6];                    /* fog_z, fog_end, fog_scale */
+    float morph[36];
+} g_xf_key;
+_Static_assert(sizeof((vshared *)0)->light[0] == sizeof g_xf_key.light[0], "vshared.light");
+_Static_assert(offsetof(vshared, nsign) + 4 - offsetof(vshared, emissive) == sizeof g_xf_key.mat, "vshared material");
+_Static_assert(offsetof(vshared, fog_scale) + 4 - offsetof(vshared, fog_z) == sizeof g_xf_key.fog, "vshared niebla");
+
+/* 1 si las entradas son las del último bloque; si no, las guarda para la siguiente. */
+static inline int xf_key_same(const vshared *sh, int has_col, int mode) {
+    const int n = sh->lit ? (sh->nlights < 4 ? sh->nlights : 4) : 0;
+    const uint32_t head[6] = { (uint32_t)mode, has_col != 0, (S.cmd[C_MATALPHA] & 0xFF) | 1,
+                               sh->lit != 0, sh->fog != 0, sh->lit ? (uint32_t)sh->nlights : 0 };
+    int same = 1;
+#define XF_KEY(dst, src, bytes) do { if (!same || memcmp(dst, src, bytes)) { same = 0; memcpy(dst, src, bytes); } } while (0)
+    XF_KEY(g_xf_key.head, head, sizeof head);
+    XF_KEY(g_xf_key.m, g_xf_m, sizeof g_xf_key.m);
+    XF_KEY(g_xf_key.world, S.world, sizeof g_xf_key.world);
+    if (mode == 2) XF_KEY(g_xf_key.bone, S.bone, sizeof g_xf_key.bone);
+    if (mode == 3) XF_KEY(g_xf_key.morph, g_xf_morph, sizeof g_xf_key.morph);
+    if (sh->lit) {
+        if (n > 0) XF_KEY(g_xf_key.light, sh->light, (size_t)n * sizeof g_xf_key.light[0]);
+        XF_KEY(g_xf_key.mat, (const char *)sh + offsetof(vshared, emissive), sizeof g_xf_key.mat);
+    }
+    if (sh->fog) XF_KEY(g_xf_key.fog, (const char *)sh + offsetof(vshared, fog_z), sizeof g_xf_key.fog);
+#undef XF_KEY
+    return same;
+}
+
 GE_STAGE static int xf_block_new(const vshared *sh, int has_col, int mode) {
     if (g_xf_nblocks >= XF_MAX_BLOCKS) {            /* the ring is full: this one on the CPU */
         g_xf_capped++;
@@ -1519,6 +1555,7 @@ GE_STAGE static int xf_block_new(const vshared *sh, int has_col, int mode) {
         if (!p) return -1;
         g_xf_blocks = p; g_xf_maxblocks = n;
     }
+    if (xf_key_same(sh, has_col, mode) && g_xf_last1 >= 0 && g_xf_last1_mode == mode) return g_xf_last1;
     /* Only the fields the shader reads are written: no 1 KB memset per primitive (the match sends
      * thousands). An unskinned primitive that shares the previous matrix shares its block too. */
     float *b = g_xf_blocks + (size_t)g_xf_nblocks * XF_BLOCK_FLOATS;
@@ -1584,7 +1621,7 @@ GE_STAGE static int xf_block_new(const vshared *sh, int has_col, int mode) {
 #endif
 
 /* Decode one vertex and take it to screen space. */
-GE_STAGE static void vertex_transform(const vformat *f, const uint8_t *p, const vshared *sh, int textured,
+static inline __attribute__((always_inline)) void vertex_transform_body(const vformat *f, const uint8_t *p, const vshared *sh, int textured,
                              svert *o) {
     float x = 0, y = 0, z = 0, u = 0, v = 0;
 
@@ -1765,6 +1802,56 @@ GE_STAGE static void vertex_transform(const vformat *f, const uint8_t *p, const 
 
 #define MAX_VERTS 65536
 static svert g_verts[MAX_VERTS];
+
+GE_STAGE static void vertex_transform(const vformat *f, const uint8_t *p, const vshared *sh, int textured,
+                             svert *o) {
+    vertex_transform_body(f, p, sh, textured, o);
+}
+
+#ifdef PES6_HAVE_GL
+/* Con la transformación en la GPU el hilo gráfico solo decodifica, y vertex_transform decidía el formato
+ * en cada vértice. Aquí el mismo cuerpo se compila una vez por cada formato del partido (vtype constante):
+ * el compilador quita las ramas y el resultado es el mismo. Los demás formatos siguen por la vía genérica. */
+static inline __attribute__((always_inline)) uint32_t xf_run_body(uint32_t vtype, const uint8_t *ip, uint32_t count,
+                                                                  const vshared *sh, int textured) {
+    vformat f;
+    vformat_decode(vtype, &f);
+    const uint32_t stride = (uint32_t)(f.size * f.morph);
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < count && i < MAX_VERTS; i++, n++) {
+        uint32_t index = i;
+        if (f.idx) {
+            if (!ip) break;
+            if (f.idx == 1) index = ip[i];
+            else if (f.idx == 2) index = (uint32_t)rdu16(ip + i * 2);
+            else memcpy(&index, ip + i * 4, 4);
+        }
+#if defined(PSP_MEM_FAST) && !defined(PSPRECOMP_TRACE)
+        const uint8_t *p = PSP_HOST(S.vaddr + index * stride);
+#else
+        const uint8_t *p = (const uint8_t *)psp_mem_ptr(S.vaddr + index * stride, (uint32_t)f.size);
+        if (!p) break;
+#endif
+        vertex_transform_body(&f, p, sh, textured, &g_verts[i]);
+    }
+    return n;
+}
+
+#define XF_FORMATS(X) X(0x00019E) X(0x000122) X(0x001122) X(0x00459E) X(0x00C59E) X(0x01459E) \
+                      X(0x004522) X(0x010522) X(0x014522) X(0x018522) X(0x01C522)
+#define XF_DEF(vt) static __attribute__((noinline)) uint32_t xf_run_##vt(const uint8_t *ip, uint32_t count, \
+        const vshared *sh, int textured) { return xf_run_body(vt, ip, count, sh, textured); }
+XF_FORMATS(XF_DEF)
+
+/* 1 si el formato tiene versión propia; *n = vértices decodificados en g_verts. */
+static int xf_run(uint32_t vtype, const uint8_t *ip, uint32_t count, const vshared *sh, int textured, uint32_t *n) {
+    switch (vtype) {
+#define XF_CASE(vt) case vt: *n = xf_run_##vt(ip, count, sh, textured); return 1;
+    XF_FORMATS(XF_CASE)
+    default: return 0;
+    }
+}
+#endif
 
 /* Rasterize the n transformed vertices in g_verts as primitive `type`,
  * within c's scissor. */
@@ -3318,7 +3405,12 @@ GE_STAGE static void draw_prim(uint32_t arg) {
         if (drawable && !sub) {
         if (chain_m && own) vshared_matrix(&sh);  /* P6VK could not take it after all */
         uint32_t n = 0;
-        for (uint32_t i = 0; i < count && i < MAX_VERTS; i++, n++) {
+        int fast = 0;
+#ifdef PES6_HAVE_GL
+        if (g_xf_prim && !g_tr.uv)
+            fast = xf_run(S.cmd[C_VTYPE] & 0xFFFFFF, ip, count, &sh, c.textured, &n);
+#endif
+        for (uint32_t i = 0; !fast && i < count && i < MAX_VERTS; i++, n++) {
             uint32_t index = i;
             if (f.idx) {
                 if (!ip) break;
