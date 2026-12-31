@@ -283,6 +283,7 @@ static int add_piece(p6m_model *M, const pcmodel *m, const char *mat_name, uint3
     p6m_mat mat;
     p6m_mat_default(&mat);
     snprintf(mat.name, sizeof mat.name, "%s", mat_name);
+    if (node == 0x9002) mat.blend = 1;      /* pelo: bordes y puntas mezclados (dos pasadas en ge.c) */
     int aw = 0, ah = 0;
     uint32_t *atlas = make_atlas(m, &aw, &ah);
     if (!atlas) return 0;

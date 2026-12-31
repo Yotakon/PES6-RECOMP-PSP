@@ -342,7 +342,7 @@ def main():
         idx_h = [int(x) + off for t in TH for x in t]
         mh = P6M.mat_default("pelo", tex=-1, atest=1, atest_func=7,
                             atest_ref=max(0, min(255, int(a.pelo_atest))),
-                            atest_mask=0xFF, blend=0)
+                            atest_mask=0xFF, blend=1)
         the = atlas_tex(texh, a.escala, a.atlas_pelo)
         if the is not None:
             mh["tex"] = len(textures)

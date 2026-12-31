@@ -2362,6 +2362,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base) {
     if (!m || !m->v || !m->nv || !m->idx || !m->nt) return;
     uint32_t first = 0, last = m->nt;
     draw_ctx ctx = *base, *c = &ctx;
+    const int zwrite_saved = base->zwrite;
     if (m->probe_n && m->probe_out && !m->px && c->textured) {   /* color de la manga (docs/87) */
         const float su = f24(S.cmd[C_TEXSCALEU]), ou = f24(S.cmd[C_TEXOFFSETU]);
         const float sv = f24(S.cmd[C_TEXSCALEV]), ov = f24(S.cmd[C_TEXOFFSETV]);
@@ -2479,6 +2480,16 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base) {
 
     const uint32_t cull = S.cmd[C_CULLENABLE];
     S.cmd[C_CULLENABLE] = 0;                       /* a foreign mesh has its own winding */
+    /* Pelo de PC (material con blend), en dos pasadas: la parte solida escribe la profundidad y
+     * despues bordes y puntas se mezclan sin escribirla (escribiendola se ve el fondo a traves). */
+    const int passes = m->px && m->alpha && m->blend ? 2 : 1;
+    for (int pass = 0; pass < passes; pass++) {
+    if (passes == 2) {
+        c->atest_ref = pass ? 0x04 : 0xE0;
+        c->blend = pass;
+        c->blend_eq = 0; c->blend_a = 2; c->blend_b = 3;     /* alfa del texel / 1 - alfa */
+        c->zwrite = pass ? 0 : zwrite_saved;
+    }
     /* Cada vértice se transforma una vez por llamada: en una malla cerrada lo comparten varios
      * triángulos (los cuerpos de PS2, unas tres esquinas por vértice). */
     static svert cache[MAX_VERTS];
@@ -2508,7 +2519,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base) {
     static uint32_t fixed_src[MAX_VERTS];            /* de qué vértice de la malla viene cada esquina */
     int fixed_mode = skinned ? 2 : 0;
     if (!skinned) { g_xf_prim = 0; g_xf_bone = -1; }     /* cada pasada decide su ruta */
-    int fixed_try = fixed_mode && m->uid && g_xf_prim == 2;
+    int fixed_try = fixed_mode && m->uid && passes == 1 && g_xf_prim == 2;
     /* Cara con gestos: vértices y los 15 desplazamientos quedan en la GPU (modo 3); la CPU solo
      * manda los pesos, la matriz y las UV del dibujo. PES6_GPU_MORPH=0: como antes, en la CPU. */
     int64_t morph_base = -1;
@@ -2556,7 +2567,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base) {
             fixed_try = 1;
         }
     }
-    if (morph_base < 0 && !skinned && m->uid && !m->ad_anim) {
+    if (morph_base < 0 && !skinned && m->uid && passes == 1 && !m->ad_anim) {
         p6m_opt_log();
         fixed_try = 1;
         if (!p6m_fixed_on()) { fixed_try = 0; if (g_p6m_scene_active) g_p6m.fallback_flag++; }
@@ -2702,6 +2713,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base) {
 #endif
     }
     }                                               /* tramos */
+    }                                               /* pasadas */
     if (skinned) memcpy(S.bone, bones_saved, sizeof bones_saved);
     S.cmd[C_CULLENABLE] = cull;
     memcpy(S.world, world, sizeof world);
