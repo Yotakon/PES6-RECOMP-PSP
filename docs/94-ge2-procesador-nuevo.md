@@ -38,3 +38,17 @@ Log `pes6.log` con `PES6_VK_PERF=1 PES6_GL_TIMING=1 PES6_SLOW_LOG=1`, resolució
   `PES6_GE_PROFILE` para separarlo.
 - **Menús (escena 6):** 59,9 fps estables con GE 14 %; sus `[slow]` de 50–87 ms son del hilo
   del juego (game 43–60 ms), no del GE (ocupado 1–4 ms).
+- **Perfil simbolizado (bloque `[prof]` de los 30 s que contienen el tirón de 360 ms,
+  `tools/prof_report.py` con `simbolos-libpes6_vk.txt.gz` de 1.1.111-beta):** hilo del GE
+  (20031) 3693 muestras (4 ms de CPU cada una). **95 muestras = 380 ms bajo
+  `vkFreeDescriptorSets`** (`vk_drop_tex_image`, `ge_vk.c:864`), que es el pico de 359 ms:
+  el driver Adreno bloquea en CPU al liberar los 16 descriptor sets de una textura. El
+  resto del hilo del GE: `run_list` 7,2 %, `gl_draw` 6,3 %, `pes6_mesh_for_player` 5,3 %
+  (mutex + recorrido lineal por llamada), `mesh_draw` 5,2 %, `xf_block_new` 3,9 %,
+  `light_vertex` 3,9 %, `draw_prim` 3,9 %, `hook` 3,5 %, `vertex_transform` 2,9 %,
+  `tex_hash` 2,6 %, `pes6_ge_tex_clut` 1,9 %, `texture_setup` 1,9 %, `vshared_lights` 1,8 %,
+  `pvw_matrix` 1,7 %, `draw_setup`/`gl_state_of` 3,2 %.
+- **Arreglo directo del tirón:** no llamar a `vkFreeDescriptorSets` en `vk_drop_tex_image`;
+  conservar los 16 sets de cada ranura `gl_tex` y reutilizarlos al recrear la imagen
+  (`vk_write_sets` ya los actualiza). El pool `VK_DS_TOTAL = 16*(1024+8)` ya cubre las 1024
+  ranuras más las texturas fijas. No aplicado todavía en 1.1.111-beta.
