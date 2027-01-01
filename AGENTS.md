@@ -2173,3 +2173,11 @@ anteriores sobre tela (y docs/86) quedan como registro.
   `tools/android_build.sh`, `tools/android-termux.cmake`, `runtime/android/CMakeLists.txt` y
   `.github/workflows/vulkan-check.yml` compilan contra API 29. Ya no existe la variable `VULKAN`
   del script de build (antes se documentaba en `docs/43`).
+
+## Recorte del plano cercano en Vulkan (31/12/2026)
+
+- `gl_ClipDistance` en `ge.vert` hacia caer el driver Vulkan de Mali (`libGLES_mali.so`,
+  `cmpbe_v2_compile_multiple_shaders`, SIGSEGV en `vkCreateGraphicsPipelines`). Ahora `p.z + p.w` va
+  como varying `v_clip` a `ge.frag`, que descarta con `discard` solo en la variante `PROG_CLIP`
+  (constante de especializacion `CLIP_NEAR`) de los dibujos que cruzan el plano cercano. Detalle en
+  `docs/43-vulkan.md`.

@@ -280,3 +280,21 @@ En la plataforma ARM64, `PES6_VK_HEADLESS` también se comprueba con `-fsyntax-o
 `.github/workflows/vulkan-check.yml`. El workflow `.github/workflows/desktop-vulkan.yml` emite el C,
 genera los overlays y compila el host completo con `-DPES6_VULKAN=ON` en CI (el binario queda como
 artefacto `pes6-desktop-vulkan`).
+
+## Recorte del plano cercano sin gl_ClipDistance (31/12/2026)
+
+`ge.vert` usaba `gl_ClipDistance[0] = p.z + p.w` para el recorte del plano cercano con `depthClamp`
+activado. En el driver Vulkan de Mali (`libGLES_mali.so`, `cmpbe_v2_compile_multiple_shaders`) compilar
+un shader que escribe `gl_ClipDistance` cae con SIGSEGV (direccion 0x70) dentro de
+`vkCreateGraphicsPipelines`, llamado desde `pes6_ge_gl_present`; se vio en `pes6.log` tras la
+1.1.105-beta. Es el mismo patron documentado en Pixel 6/7 y en PanVK: Mali no tiene hardware de clip
+distance y el driver la emula en el shader.
+
+Arreglo: `ge.vert` ya no declara `gl_ClipDistance` y pasa `p.z + p.w` como varying `v_clip`
+(`location=4`). `ge.frag` tiene la constante de especializacion `CLIP_NEAR` (`constant_id=2`) y hace
+`discard` si `v_clip < 0`. La variante `PROG_CLIP` solo se crea para los dibujos que cruzan el plano
+cercano, detectados en CPU al encolar (`gl_state.near_clip`): exacto en modo 0 (clip space) y en modo 1
+(matriz `pvw`); en los modos 2/3 (huesos/gestos) se activa siempre; en mallas fijas del modo 1 se usa
+la caja envolvente del modelo. El resto conserva la variante sin `discard` (early-Z). Se quita
+`shaderClipDistance` de las caracteristicas pedidas al dispositivo. Validado con `glslangValidator`;
+pendiente probar la APK en Mali y Adreno.

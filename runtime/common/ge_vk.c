@@ -424,7 +424,7 @@ typedef struct {
     int blend, eq, src, dst, cmask, ztest, zfunc, zwrite, variant;
 } vk_key;
 
-enum { PROG_ATEST = 1, PROG_FAST = 2, PROG_COUNT = 4 };
+enum { PROG_ATEST = 1, PROG_FAST = 2, PROG_CLIP = 4, PROG_COUNT = 8 };
 
 typedef struct {
     VkCommandPool pool;
@@ -1229,9 +1229,9 @@ static int vk_pipe_find(const vk_key *k) {
 
 /* Compile one pipeline (no table, no lock). The shader cache is thread safe in Vulkan. */
 static VkPipeline vk_pipeline_make(const vk_key *k) {
-    VkBool32 spec[2] = { (k->variant & PROG_ATEST) != 0, (k->variant & PROG_FAST) != 0 };
-    VkSpecializationMapEntry me[2] = { { 0, 0, 4 }, { 1, 4, 4 } };
-    VkSpecializationInfo sp = { 2, me, sizeof spec, spec };
+    VkBool32 spec[3] = { (k->variant & PROG_ATEST) != 0, (k->variant & PROG_FAST) != 0, (k->variant & PROG_CLIP) != 0 };
+    VkSpecializationMapEntry me[3] = { { 0, 0, 4 }, { 1, 4, 4 }, { 2, 8, 4 } };
+    VkSpecializationInfo sp = { 3, me, sizeof spec, spec };
     VkPipelineShaderStageCreateInfo st[2] = { { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO }, { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO } };
     st[0].stage = VK_SHADER_STAGE_VERTEX_BIT; st[0].module = G.vs; st[0].pName = "main";
     st[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT; st[1].module = G.fs; st[1].pName = "main"; st[1].pSpecializationInfo = &sp;
@@ -1638,7 +1638,6 @@ int pes6_ge_gl_enable(int scale) {
     const char *dext[1] = { "VK_KHR_swapchain" };
     VkPhysicalDeviceFeatures en = { 0 };
     en.depthClamp = feat.depthClamp;
-    en.shaderClipDistance = feat.shaderClipDistance;     /* recorte cercano de ge.vert */
     VkDeviceCreateInfo di = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO };
     di.queueCreateInfoCount = 1; di.pQueueCreateInfos = &qi; di.enabledExtensionCount = G.surf ? 1 : 0; di.ppEnabledExtensionNames = dext;
     di.pEnabledFeatures = &en;
@@ -1854,6 +1853,7 @@ typedef struct {
     int blend, blend_a, blend_b, blend_eq;
     int wide;                        /* the frame's width in PSP pixels (480, or more in widescreen) */
     int keep_alpha;                  /* blending was dropped (gl_settle_opaque): destination alpha stays */
+    int near_clip;                   /* a vertex crosses the near plane: the shader clips (PROG_CLIP) */
 } gl_state;
 /* PES6_GL_TIMING=1: wall time spent in each stage of gl_flush, printed every
  * 300 presents. The way to find which GL call a mobile driver stalls on. */
@@ -2149,7 +2149,7 @@ static void gl_run(VkCommandBuffer cb, vk_rs *rs, const gl_cmd *cmd) {
     const int fast = (g_glx & GLX_FAST_MOD) && !st->clear && st->tex && st->tex_func == 0 && st->tex_alpha && !st->flat;
     vk_key k;
     memset(&k, 0, sizeof k);
-    k.variant = (st->atest || !(g_glx & GLX_OPAQUE) ? PROG_ATEST : 0) | (fast ? PROG_FAST : 0);
+    k.variant = (st->atest || !(g_glx & GLX_OPAQUE) ? PROG_ATEST : 0) | (fast ? PROG_FAST : 0) | (st->near_clip ? PROG_CLIP : 0);
     vk_pc pc;
     memset(&pc, 0, sizeof pc);
     const int pad = (st->wide - 480) / 2;            /* the 480 wide picture sits in the middle */
@@ -2466,7 +2466,7 @@ static inline void gl_put_vert(gl_vert *o, const svert *v, int through) {
  * stored (3x less memory) and the triangles are 16-bit indices into them. */
 #define GL_FIXED_IDX   (1u << 21)                /* 4 MB of 16-bit indices */
 #define GL_FIXED_SLOTS 4096
-typedef struct { uint64_t key; uint32_t first, count, vfirst; int opaque; } gl_fixed;   /* first/count: indices */
+typedef struct { uint64_t key; uint32_t first, count, vfirst; int opaque; float bb[6]; } gl_fixed;   /* first/count: indices; bb: model bounds */
 static VkBuffer g_fix, g_fix_idx;
 static VkDeviceMemory g_fix_mem, g_fix_idx_mem;
 static void *g_fix_map, *g_fix_idx_map;
@@ -2549,6 +2549,7 @@ static const gl_fixed *gl_fixed_add(uint64_t key, uint32_t n, const uint32_t *sr
         uint16_t *idx = (uint16_t *)g_fix_idx_map + g_fix_iused;
         uint32_t nv = 0;
         int opaque = 1;
+        float lo[3] = { 1e30f, 1e30f, 1e30f }, hi[3] = { -1e30f, -1e30f, -1e30f };
         gen++;
         for (uint32_t k = 0; k < n; k++) {
             const uint32_t s = src[k];
@@ -2564,10 +2565,13 @@ static const gl_fixed *gl_fixed_add(uint64_t key, uint32_t n, const uint32_t *sr
             }
             opaque &= (v.col >> 24) == 0xFF;
             out[nv] = v;
+            if (v.x < lo[0]) lo[0] = v.x; if (v.x > hi[0]) hi[0] = v.x;
+            if (v.y < lo[1]) lo[1] = v.y; if (v.y > hi[1]) hi[1] = v.y;
+            if (v.z < lo[2]) lo[2] = v.z; if (v.z > hi[2]) hi[2] = v.z;
             if (s < 65536) { stamp_of[s] = gen; slot_of[s] = nv; }
             idx[k] = (uint16_t)nv++;
         }
-        *e = (gl_fixed){ key, g_fix_iused, n, g_fix_used, opaque };
+        *e = (gl_fixed){ key, g_fix_iused, n, g_fix_used, opaque, { lo[0], hi[0], lo[1], hi[1], lo[2], hi[2] } };
         g_fix_used += nv;
         g_fix_iused += n;
         g_fix_n++;
@@ -2582,6 +2586,16 @@ GE_STAGE static void gl_draw_fixed(const draw_ctx *c, const gl_fixed *e) {
     gl_state st;
     if (!gl_state_of(c, 3, &st)) return;
     if (g_ncmds == GL_MAX_CMDS) return;
+    if (st.gx == 1) {          /* mode 1: the matrix is the same pvw used by ge.vert (g_xf_m) */
+        const float ax = g_xf_m[2] + g_xf_m[3], ay = g_xf_m[6] + g_xf_m[7],
+                    az = g_xf_m[10] + g_xf_m[11], ac = g_xf_m[14] + g_xf_m[15];
+        const float lo = ac + (ax >= 0.0f ? ax * e->bb[0] : ax * e->bb[1]) +
+                              (ay >= 0.0f ? ay * e->bb[2] : ay * e->bb[3]) +
+                              (az >= 0.0f ? az * e->bb[4] : az * e->bb[5]);
+        st.near_clip = lo < 0.0f;
+    } else {
+        st.near_clip = 1;      /* bones or face gestures: the shader computes the position */
+    }
     gl_vert probe;
     probe.col = e->opaque ? 0xFF000000u : 0;
     gl_settle_opaque(&st, &probe, 1);
@@ -2669,6 +2683,19 @@ GE_STAGE static void gl_draw(const draw_ctx *c, uint32_t type, uint32_t n) {
         }
     }
     if (count) {
+        if (!screen) {
+            if (st.gx == 0) {
+                for (uint32_t i = 0; i < nv; i++)
+                    if (out[i].z + out[i].w < 0.0f) { st.near_clip = 1; break; }
+            } else if (st.gx == 1) {
+                const float ax = g_xf_m[2] + g_xf_m[3], ay = g_xf_m[6] + g_xf_m[7],
+                            az = g_xf_m[10] + g_xf_m[11], ac = g_xf_m[14] + g_xf_m[15];
+                for (uint32_t i = 0; i < nv; i++)
+                    if (out[i].x * ax + out[i].y * ay + out[i].z * az + ac < 0.0f) { st.near_clip = 1; break; }
+            } else {
+                st.near_clip = 1;      /* bones o gestos: la posición la calcula el shader */
+            }
+        }
         gl_settle_opaque(&st, out, nv);
         /* Same state as the previous command: it simply grows. */
         const uint8_t p6m_tag = (uint8_t)(g_p6m_scene_active != 0);

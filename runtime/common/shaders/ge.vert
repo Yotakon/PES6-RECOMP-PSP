@@ -1,7 +1,6 @@
 #version 450
 // Vertex stage of the GE rasterizer (Vulkan). Same maths as the GL one in ge_gl.c, but depth is 0..1
 // and +y goes down the picture (row 0 on top), so there is no flip anywhere.
-out gl_PerVertex { vec4 gl_Position; float gl_ClipDistance[1]; };
 layout(location=0) in vec4 a_pos;
 layout(location=1) in vec2 a_uv;
 layout(location=2) in vec4 a_col;
@@ -46,6 +45,7 @@ layout(location=0) out vec4 v_col;
 layout(location=1) flat out vec4 v_flat;
 layout(location=2) out vec2 v_uv;
 layout(location=3) out float v_fog;     // 1 = no fog
+layout(location=4) out float v_clip;    // distance to the near plane (p.z + p.w): clipped in ge.frag
 void main() {
     // Hardware vertex transform: with the flag on, the CPU hands over the model position and the
     // projection x view x world, and the clipping is the pipeline's. Otherwise a_pos arrives in
@@ -136,6 +136,9 @@ void main() {
     // El GE recorta contra el plano cercano (z < -w), como la ruta por software. depthClamp, que hace
     // falta para acotar la profundidad como el GE, apaga ese recorte en Vulkan: sin esta distancia, lo
     // que queda pegado a la cámara se dibujaba con profundidad máxima y tapaba el 2D. En 2D z + w > 0.
-    gl_ClipDistance[0] = p.z + p.w;
+    // No se usa gl_ClipDistance: el compilador de Mali (libGLES_mali, cmpbe_v2_compile_multiple_shaders)
+    // cae con SIGSEGV al compilar un shader que la escribe. ge.frag recibe la distancia y descarta el
+    // fragmento que queda detrás del plano.
+    v_clip = p.z + p.w;
     v_col = col; v_flat = col; v_uv = uv / pc.ts.xy; v_fog = fog;
 }

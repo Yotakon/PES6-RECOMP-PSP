@@ -1,8 +1,9 @@
 #version 450
-// Fragment stage: texture function and alpha test, as in ge_gl.c. ATEST and FAST are specialization
-// constants (the same four variants as the GL programs).
+// Fragment stage: texture function and alpha test, as in ge_gl.c. ATEST, FAST and CLIP_NEAR are
+// specialization constants (the same variants as the GL programs, plus the near-plane clip).
 layout(constant_id=0) const bool ATEST = true;
 layout(constant_id=1) const bool FAST_MOD = false;
+layout(constant_id=2) const bool CLIP_NEAR = false;
 layout(push_constant) uniform PC {
     vec4 xf; vec4 zw; vec4 ts; ivec4 tm; ivec4 at; vec4 env2; uvec4 dither;
 } pc;
@@ -11,8 +12,10 @@ layout(location=0) in vec4 v_col;
 layout(location=1) flat in vec4 v_flat;
 layout(location=2) in vec2 v_uv;
 layout(location=3) in float v_fog;
+layout(location=4) in float v_clip;
 layout(location=0) out vec4 o_col;
 void main() {
+    if (CLIP_NEAR && v_clip < 0.0) discard;     /* recorte del plano cercano (ge.vert) */
     vec4 c;
     if (FAST_MOD) {
         c = v_col * texture(u_tex, v_uv);
