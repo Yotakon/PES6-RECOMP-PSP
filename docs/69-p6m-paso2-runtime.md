@@ -1341,7 +1341,19 @@ El runtime lee todos los `.p6pak` de `assets/stadiums/` (p. ej. `stadium_00.p6pa
   El conversor de la app convierte tambien el pelo suelto como material `pelo` (`0x9002`).
 - **Visor:** `p6m_view.c` lee `MOR2.part[3]` nativo y proyecta los vertices de ojos/parpados/boca
   sobre la piel de la cabeza para tomar la UV de la foto del atlas; asi muestra los ojos y la
-  boca pintados en vez de dejarlos sin ojos, sin flags ni texturas externas.
+  boca pintados en vez de dejarlos sin ojos, sin flags ni texturas externas. El pelo con
+  `P6M_MATF_HAIR_P6M1` se dibuja en dos pasadas como en `ge.c` (`0xE0` solido con Z y `0x04`
+  mezclado sin escribir Z); la pasada mezclada lleva un 3 % de sesgo de profundidad porque los
+  mechones del nacimiento del pelo quedan 1-2 unidades dentro de la piel y la frente los tapaba
+  (huecos en la linea del pelo; Rooney 160 se veia mal a 900/1800 px). Probado con
+  `160.p6m` a 1800x1800: linea del pelo continua y sin huecos.
+- **Mismo sesgo en el juego (`ge.c`):** la pasada mezclada del pelo P6M1 suma `0.03*P[14]` a
+  `cz` (equivale a acercar el pelo un 3 % en profundidad sin mover x/y), tanto en el
+  rasterizador software como en el Vulkan; el resto de la profundidad sigue igual.
+- **Ocultar el pelo de PSP en partido:** `hide_game_hair()` prueba primero `F.hair_id`
+  (`obj+0x34`, el que ya funcionaba en Editar) y despues `pes6_kserv_hair(id)`; antes en
+  partido solo usaba el segundo y, si devolvia 0 o un id que no coincidia con el modelo
+  colgado, el pelo de PSP quedaba visible sobre el pelo P6M del jugador.
 - **Fusion por mapas:** `assetconv.c` empareja el `map.txt` de caras con el de pelo hermano
   (`faces/map.txt` + `hair/map.txt`) o con el subdirectorio `hair` de la carpeta de entrada
   (tambien si se elige directamente `faces` o una raiz con `map.txt` y `hair/map.txt`), sin

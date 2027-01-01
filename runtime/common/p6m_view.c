@@ -360,6 +360,12 @@ void p6m_view_render(const p6m_model *m, const p6m_view *view, uint32_t *px, int
         int ti = mat ? mat->tex : -1;
         uint32_t start = s->first_index / 3, end = (s->first_index + s->index_count) / 3;
         if (end > m->nt) end = m->nt;
+        /* Pelo PES 6 PC (P6M_MATF_HAIR_P6M1): dos pasadas como el juego (ge.c): 0xE0 solido
+         * con Z y 0x04 mezclado sin Z. Con una sola pasada y atest 128 se cortan los mechones
+         * semitransparentes y el pelo queda con huecos. */
+        const int p6m1 = mat && (mat->flags & P6M_MATF_HAIR_P6M1);
+        const int npass = p6m1 ? 2 : 1;
+        for (int pass = 0; pass < npass; pass++) {
         for (uint32_t t = start; t < end; t++) {
             uint32_t ia = m->idx[3*t], ib = m->idx[3*t+1], ic = m->idx[3*t+2];
             if (ia >= m->nv || ib >= m->nv || ic >= m->nv) continue;
@@ -392,7 +398,11 @@ void p6m_view_render(const p6m_model *m, const p6m_view *view, uint32_t *px, int
                     /* depth: menor d (distancia) es mas cerca */
                     float d = 1.0f / fmaxf(1e-5f, l0 / a.z + l1 / b.z + l2 / c.z);
                     size_t o = (size_t)y * w + x;
-                    if (d >= zb[o]) continue;
+                    /* La pasada mezclada del pelo PES 6 PC lleva un sesgo de profundidad del 3 %:
+                     * los mechones de la linea del pelo quedan ~1-2 unidades dentro de la piel y
+                     * sin el sesgo la piel los tapa (huecos en la frente). El resto sigue con Z:
+                     * la cara rellena de detras se descarta por los tres lados. */
+                    if (d >= zb[o] && !(p6m1 && pass == 1 && d <= zb[o] * 1.03f)) continue;
                     if (uvdbg) {
                         zb[o] = d;
                         float u = (l0 * a.u / a.z + l1 * b.u / b.z + l2 * c.u / c.z) / (l0 / a.z + l1 / b.z + l2 / c.z);
@@ -411,10 +421,15 @@ void p6m_view_render(const p6m_model *m, const p6m_view *view, uint32_t *px, int
                             /* alpha test del material (GE: 0 nunca,1 siempre,2 ==,3 !=,4 <,5 <=,6 >,7 >=)
                              * se comprueba ANTES de escribir zb: un texel transparente no tapa lo de atras */
                             int cut = 0;
-                            if (mat->atest) {
-                                int mm = mat->atest_mask ? mat->atest_mask : 255;
-                                int aa = ta & mm, rr = mat->atest_ref & mm;
-                                switch (mat->atest_func) {
+                            const int m_atest = p6m1 ? 1 : (mat ? mat->atest : 0);
+                            const int m_func = p6m1 ? 7 : (mat ? mat->atest_func : 0);
+                            const int m_ref = p6m1 ? (pass ? 0x04 : 0xE0) : (mat ? mat->atest_ref : 0);
+                            const int m_mask = p6m1 ? 0xFF : (mat ? (mat->atest_mask ? mat->atest_mask : 255) : 255);
+                            const int m_blend = p6m1 ? pass : (mat ? mat->blend : 0);
+                            if (m_atest) {
+                                int mm = m_mask;
+                                int aa = ta & mm, rr = m_ref & mm;
+                                switch (m_func) {
                                     case 0: cut = 1; break;
                                     case 1: cut = 0; break;
                                     case 2: cut = aa != rr; break;
@@ -428,14 +443,15 @@ void p6m_view_render(const p6m_model *m, const p6m_view *view, uint32_t *px, int
                             } else if (ta <= 8) cut = 1;
                             if (cut) continue;
                             int r = (int)((tc & 255) * l), g = (int)(((tc >> 8) & 255) * l), bcol = (int)(((tc >> 16) & 255) * l);
-                            if (mat->blend && ta < 255) {   /* material con mezcla: alfa sobre el fondo, sin escribir zb */
+                            if (m_blend && ta < 255) {   /* material con mezcla: alfa sobre el fondo, sin escribir zb */
                                 uint32_t dst = px[o];
                                 r = (r * ta + (int)(dst & 255) * (255 - ta)) / 255;
                                 g = (g * ta + (int)((dst >> 8) & 255) * (255 - ta)) / 255;
                                 bcol = (bcol * ta + (int)((dst >> 16) & 255) * (255 - ta)) / 255;
                                 px[o] = rgba(r, g, bcol, 255);
                             } else {
-                                zb[o] = d;
+                                if (!(p6m1 && pass))
+                                    zb[o] = d;
                                 px[o] = rgba(r, g, bcol, 255);
                             }
                         } else {
@@ -453,6 +469,7 @@ void p6m_view_render(const p6m_model *m, const p6m_view *view, uint32_t *px, int
                 line_px(px, w, h, zb, b.x, b.y, b.z, c.x, c.y, c.z, wc);
                 line_px(px, w, h, zb, c.x, c.y, c.z, a.x, a.y, a.z, wc);
             }
+        }
         }
     }
     if (view->mode & P6M_VIEW_NORMALS) {

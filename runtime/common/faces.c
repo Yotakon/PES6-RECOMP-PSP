@@ -534,19 +534,28 @@ static void hide_game_hair(uint32_t model, int current, int edit) {
     if (current <= 0 || current >= 8192) return;
     const pes6_mesh *m = pes6_mesh_for_player(current);
     if (!m || m->is_hair || !m->hair || !mesh_hair_ready(m->hair)) return;
-    int hid = sc == PES6_SCENE_EDIT ? F.hair_id : pes6_kserv_hair(m->id);
-    if (hid < 0) hid = F.hair_id;               /* pelo que el juego carga en obj+0x34 */
-    if (hid < 0 || hid >= 4096) return;
-    hair_sig *s = hair_sig_of(hid);
-    if (!s) return;
-    /* con el dueño sabido bastan los trozos */
-    const uint32_t len = hair_sig_match(s, model, 0);
-    if (!len) return;
-    const uint32_t lo = model & 0x0FFFFFFFu;
-    pes6_ge_post(pes6_ge_hide, lo, lo + len);
-    if (F.log && !(told[m->id >> 3] & (1 << (m->id & 7)))) {
-        told[m->id >> 3] |= (uint8_t)(1 << (m->id & 7));
-        fprintf(stderr, "[faces] pelo del juego oculto: jugador %d\n", m->id);
+    /* El pelo que el juego carga en obj+0x34 es la fuente fiable en cualquier escena (tambien
+     * en partido; en Editar ya se usaba). pes6_kserv_hair(id) puede devolver 0 o un id que no
+     * es el del modelo colgado si player_face_store aun no copio el pelo; se prueba tambien. */
+    int hids[2], nh = 0;
+    const int ksid = sc == PES6_SCENE_EDIT ? -1 : pes6_kserv_hair(m->id);
+    if (F.hair_id >= 0) hids[nh++] = F.hair_id;
+    if (ksid >= 0 && ksid != F.hair_id) hids[nh++] = ksid;
+    for (int k = 0; k < nh; k++) {
+        const int hid = hids[k];
+        if (hid < 0 || hid >= 4096) continue;
+        hair_sig *s = hair_sig_of(hid);
+        if (!s) continue;
+        /* con el dueño sabido bastan los trozos */
+        const uint32_t len = hair_sig_match(s, model, 0);
+        if (!len) continue;
+        const uint32_t lo = model & 0x0FFFFFFFu;
+        pes6_ge_post(pes6_ge_hide, lo, lo + len);
+        if (F.log && !(told[m->id >> 3] & (1 << (m->id & 7)))) {
+            told[m->id >> 3] |= (uint8_t)(1 << (m->id & 7));
+            fprintf(stderr, "[faces] pelo del juego oculto: jugador %d (hid %d)\n", m->id, hid);
+        }
+        return;
     }
 }
 
