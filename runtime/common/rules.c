@@ -1727,20 +1727,23 @@ static int flick_hit_at(const flick_move *mv, int idx, float out[3]) {
     }
     return 1;
 }
-static int flick_hit_lerp(float frame, float out[3]) {
+static int flick_hit_lerp(float frame, float *ox, float *oy, float *oz) {
     if (g_move->hits <= 0) return 0;
     int i = 0;
     if (frame >= g_move->hit[g_move->hits - 1].f60) i = g_move->hits - 1;
     else while (i < g_move->hits - 1 && frame > g_move->hit[i + 1].f60) i++;
+    float out[3];
     if (i >= g_move->hits - 1 || frame <= g_move->hit[i].f60) {
         if (frame < g_move->hit[i].f60 && i == 0) return 0;
-        return flick_hit_at(g_move, i, out);
+        if (!flick_hit_at(g_move, i, out)) return 0;
+    } else {
+        const float f0 = g_move->hit[i].f60, f1 = g_move->hit[i + 1].f60;
+        const float k = (frame - f0) / (f1 - f0);
+        float a[3], b[3];
+        if (!flick_hit_at(g_move, i, a) || !flick_hit_at(g_move, i + 1, b)) return 0;
+        for (int q = 0; q < 3; q++) out[q] = a[q] + (b[q] - a[q]) * k;
     }
-    const float f0 = g_move->hit[i].f60, f1 = g_move->hit[i + 1].f60;
-    const float k = (frame - f0) / (f1 - f0);
-    float a[3], b[3];
-    if (!flick_hit_at(g_move, i, a) || !flick_hit_at(g_move, i + 1, b)) return 0;
-    for (int q = 0; q < 3; q++) out[q] = a[q] + (b[q] - a[q]) * k;
+    *ox = out[0]; *oy = out[1]; *oz = out[2];
     return 1;
 }
 
