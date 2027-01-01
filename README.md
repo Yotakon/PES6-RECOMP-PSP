@@ -16,7 +16,7 @@ El juego base, sus equipos, ligas, audio y cámara son los del PES 6 de PSP (`UL
 
 - **Ejecución nativa en Android:** recompilación estática del juego con render Vulkan 1.1 (P6VK), entrada táctil/mando y multijugador local WIRELESS por WiFi/WiFi Direct, sin emulador.
 - **Sistemas de juego traídos de otras versiones:** desarrollo de jugadores de Liga Máster según las reglas de PES 6 PS2 (`docs/50`), fintas basadas en PES 2021 con clips `SkillClip` (`docs/87`, `docs/95`) y manga interior («inner») por jugador con piezas y textura de PES 2021 (`docs/87-inner-por-jugador.md`).
-- **Assets propios nativos, sin carpetas Kitserver:** el runtime consume solo assets empaquetados en `<raiz>/assets` (P6PAK/P6M): cuerpos P6M (PS2/PC/PES 2021), cabezas/caras, botines, kits, balones, logos, estadios nativos y música; no lee PNG/PAM sueltos ni `mods/`/carpetas Kitserver en tiempo de ejecución. Herramientas e importadores offline generan los paquetes. Los assets de juego no van en la APK: cada usuario aporta su ISO y sus assets propios.
+- **Sistema de assets propios nativos, sin carpetas Kitserver:** el runtime gráfico consume únicamente assets empaquetados en `<raiz>/assets` (P6PAK/P6M): cuerpos P6M (PS2/PC/PES 2021), cabezas/caras, botines, kits, balones, logos y estadios nativos; no se leen PNG/PAM sueltos ni carpetas Kitserver. Herramientas e importadores offline generan los paquetes de assets. Los assets de juego no van en la APK: cada usuario aporta su ISO y sus assets propios.
 - **Árbitro mejorado:** el árbitro de PES 6 juzga los contactos con al menos el valor medio (salvo Kazuki Ito), sin sesgo de bando y sin descontar el contacto débil al infractor que no fue el último en tocar el balón (`runtime/common/referee.c`, `docs/60`).
 
 ## Vistas previas
