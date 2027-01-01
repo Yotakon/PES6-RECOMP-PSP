@@ -308,3 +308,19 @@ prueba en dispositivo Android (el overlay solo se dibuja con debug activo).
   `PES6_SKILL_DEBUG=1` y manifiesto activo). La captura de tobillos es `chara_feet.c`.
   `weather.c|h` queda reservado al clima (lluvia/nieve/vaho/salpicaduras) y no debe incluir
   ni dibujar nada de fintas.
+
+## 19. Sidecar .hit de hit_data PES 2021 y contacto por hueso (01/01/2027)
+
+- `tools/fintas_hit.py` genera `<clip>.mot.hit` desde `docs/data/pes2021_fintas_balon.json`
+  (11 clips): columnas `frame_30 frame_60 bone_id ox_m oy_m oz_m root_fin_x_m root_fin_z_m`
+  con `bone_id` 12 (`sk_foot_r`->t1_12) o 13 (`sk_foot_l`->t1_13) y `desde_hueso` en metros.
+  El lector antiguo `.mot.ball` sigue siendo el respaldo si falta `.hit`.
+- `rules.c` carga `.hit` en `flick_motion_load` y, para arcoiris normal/parado/flick (no
+  sombrero), coloca el balon con `flick_hit_at`/`flick_hit_lerp`: tobillo vivo de
+  `chara_feet` + rotacion de columnas de la matriz * offset local (`desde_hueso`) desde el
+  primer toque hasta el launch; evita la clave `.ball` absoluta dentro del torso. Traza
+  `[skill] hit_place` con `PES6_SKILL_DEBUG=1`.
+- Sidecars generados con `python3 tools/fintas_hit.py --out <dir feints> --validate` y
+  copiados a `/storage/emulated/0/PES6Recomp/assets/animations/feints/`; `bash
+  tools/fintas_skill_test.sh` PASS (no toca manifiestos SkillClipSpec). Validacion visual
+  pendiente en la nueva alfa.

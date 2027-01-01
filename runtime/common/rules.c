@@ -910,6 +910,7 @@ typedef struct {
     int state;                           /* 0 not tried, 1 loaded, -1 none */
     struct { float t, adv, lat; } root[40]; int roots;
     struct { float t, x, y, z; } ball[8]; int keys;
+    struct { float f30, f60; int bone; float ox, oy, oz, rx, rz; } hit[8]; int hits;
     struct { float t, side, fwd; } foot[16]; int feet;
 } flick_move;
 #define FLICK_MODEL_SCALE 0.5626f    /* field units per model unit, measured in game on Ronaldinho's body */
@@ -1161,6 +1162,23 @@ static int flick_motion_load(flick_move *m) {
             while (tb && m->feet < 16 && fscanf(tb, "%f %f %f", &m->foot[m->feet].t, &m->foot[m->feet].side,
                                                 &m->foot[m->feet].fwd) == 3) m->feet++;
             if (tb) fclose(tb);
+            /* hit_data de PES 2021 (.hit): frame_30 frame_60 bone_id ox oy oz root_fin_x root_fin_z (m) */
+            snprintf(table, sizeof table, "%s.hit", path);
+            tb = fopen(table, "r");
+            if (tb) {
+                char line[256];
+                while (m->hits < 8 && fgets(line, sizeof line, tb)) {
+                    if (line[0] == '#' || line[0] == '\n') continue;
+                    float f30, f60, ox, oy, oz, rx, rz; int bone;
+                    if (sscanf(line, "%f %f %d %f %f %f %f %f", &f30, &f60, &bone, &ox, &oy, &oz, &rx, &rz) == 8) {
+                        m->hit[m->hits].f30 = f30; m->hit[m->hits].f60 = f60; m->hit[m->hits].bone = bone;
+                        m->hit[m->hits].ox = ox; m->hit[m->hits].oy = oy; m->hit[m->hits].oz = oz;
+                        m->hit[m->hits].rx = rx; m->hit[m->hits].rz = rz;
+                        m->hits++;
+                    }
+                }
+                fclose(tb);
+            }
             snprintf(table, sizeof table, "%s.root", path);
             tb = fopen(table, "r");
             while (tb && m->roots < 40 && fscanf(tb, "%f %f %f", &m->root[m->roots].t, &m->root[m->roots].adv,
@@ -1670,8 +1688,7 @@ static void flick_roll(uint32_t ball, float tx, float tz, int steps) {
  * ball before that frame); then it follows the clip's keys, on his feet, until the contact frame. */
 /* The ankle bones of the man doing the move, in field units. His own drawn character (g_flick.who is the
  * same character index chara_feet.c stores): another one stepping close must not be taken for his boots. */
-static int flick_ankles(float out[2][3]) {
-    /* The bodies are numbered apart from the match's players: his is the one standing where he is. */
+static int flick_feet_raw(float out[2][16]) {
     if (g_flick.who <= 0) return 0;
     const uint32_t c = PES6_PLAYERS + (uint32_t)g_flick.who * PES6_PLAYER_SIZE;
     const float px = psp_read_f32(c + 0xE0u), pz = psp_read_f32(c + 0xE8u);
@@ -1681,12 +1698,50 @@ static int flick_ankles(float out[2][3]) {
         const float d = hypotf(-5.0f * m[0][12] - px, 5.0f * m[0][14] - pz);
         if (d >= best) continue;
         best = d;
-        for (int k = 0; k < 2; k++) {
-            g_toe[k][0] = -m[k][0]; g_toe[k][1] = m[k][2]; g_toe_y[k] = m[k][1];
-            out[k][0] = -5.0f * m[k][12]; out[k][1] = 5.0f * m[k][13]; out[k][2] = 5.0f * m[k][14];
-        }
+        memcpy(out, m, sizeof m);
     }
     return best < 400.0f;
+}
+static int flick_ankles(float out[2][3]) {
+    float m[2][16];
+    if (!flick_feet_raw(m)) return 0;
+    for (int k = 0; k < 2; k++) {
+        g_toe[k][0] = -m[k][0]; g_toe[k][1] = m[k][2]; g_toe_y[k] = m[k][1];
+        out[k][0] = -5.0f * m[k][12]; out[k][1] = 5.0f * m[k][13]; out[k][2] = 5.0f * m[k][14];
+    }
+    return 1;
+}
+/* Posicion del balon para un toque hit_data: tobillo/rotacion vivos de t1_12/13 + offset local (m). */
+static int flick_hit_at(const flick_move *mv, int idx, float out[3]) {
+    float m[2][16];
+    if (!flick_feet_raw(m) || idx < 0 || idx >= mv->hits) return 0;
+    const int k = (mv->hit[idx].bone == 12) ? 0 : 1;
+    const float unit = 13465.0f / 52.5f;
+    out[0] = -5.0f * m[k][12]; out[1] = 5.0f * m[k][13]; out[2] = 5.0f * m[k][14];
+    const float o[3] = { mv->hit[idx].ox, mv->hit[idx].oy, mv->hit[idx].oz };
+    for (int j = 0; j < 3; j++) {
+        float v[3] = { -m[k][4 * j + 0], m[k][4 * j + 1], m[k][4 * j + 2] };
+        const float len = sqrtf(v[0]*v[0] + v[1]*v[1] + v[2]*v[2]);
+        if (len > 1e-9f) { v[0] /= len; v[1] /= len; v[2] /= len; }
+        for (int q = 0; q < 3; q++) out[q] += v[q] * o[j] * unit;
+    }
+    return 1;
+}
+static int flick_hit_lerp(float frame, float out[3]) {
+    if (g_move->hits <= 0) return 0;
+    int i = 0;
+    if (frame >= g_move->hit[g_move->hits - 1].f60) i = g_move->hits - 1;
+    else while (i < g_move->hits - 1 && frame > g_move->hit[i + 1].f60) i++;
+    if (i >= g_move->hits - 1 || frame <= g_move->hit[i].f60) {
+        if (frame < g_move->hit[i].f60 && i == 0) return 0;
+        return flick_hit_at(g_move, i, out);
+    }
+    const float f0 = g_move->hit[i].f60, f1 = g_move->hit[i + 1].f60;
+    const float k = (frame - f0) / (f1 - f0);
+    float a[3], b[3];
+    if (!flick_hit_at(g_move, i, a) || !flick_hit_at(g_move, i + 1, b)) return 0;
+    for (int q = 0; q < 3; q++) out[q] = a[q] + (b[q] - a[q]) * k;
+    return 1;
 }
 
 /* The sombrero's first touch (the user's description, 2026-12-25): the boot takes the ball along, stuck to it, while it
@@ -1789,6 +1844,29 @@ static void flick_hold(float frame) {
         if (frame < g_move->ball[0].t) psp_write8(ball + 0x67u, 8);             /* his own body does not nudge it */
         else if (g_flick.hopped || frame >= SOMBRERO_DRAG_END || !flick_drag(ball)) flick_hop(frame);
         return;
+    }
+    /* Arcoiris (lift, no sombrero): si hay sidecar .hit, el balon sigue el hueso del toque PES 2021
+     * (t1_12/13) con su offset desde_hueso desde el primer toque hasta el launch; evita que la clave
+     * absoluta .ball lo deje flotando dentro/tras el torso. */
+    if (!g_move->pitch && g_move->hits > 0 && g_move != &g_moves[FLICK_ARCOIRIS_BACK] &&
+        frame >= g_move->hit[0].f60 - 0.01f && frame <= g_move->touch + 3.0f) {
+        float hx, hy, hz;
+        if (flick_hit_lerp(frame, &hx, &hy, &hz)) {
+            if (hy > -28.0f) hy = -28.0f;
+            psp_write_f32(ball + 0x10u, hx);
+            psp_write_f32(ball + 0x14u, hy);
+            psp_write_f32(ball + 0x18u, hz);
+            psp_write32(ball + 0x50u, 0);
+            psp_write_f32(ball + 0x30u, 0.0f);
+            psp_write8(ball + 0x62u, hy < -28.0f ? 1u : 2u);
+            if (g_skill_debug) {
+                const float unit = 13465.0f / 52.5f;
+                fprintf(stderr, "[skill] hit_place %s f=%.0f ball=%.3f,%.3f,%.3f\n",
+                        g_move->file, frame, hx / unit, hy / unit, hz / unit);
+            }
+            flick_predict();
+            return;
+        }
     }
     /* The croqueta's ball is a thing his boots hit, never part of the clip: it goes its own way until the first boot
      * reaches it, that touch rolls it to the other one, and the contact frame's is the game's. Only the sole's roll
