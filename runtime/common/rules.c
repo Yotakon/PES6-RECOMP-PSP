@@ -1012,9 +1012,10 @@ static skillclip_spec g_skill;
 static int g_skill_ok;
 static float g_skill_frame;
 static int g_skill_debug;
-static int g_skill_anchor_ok;
-static float g_skill_anchor_x, g_skill_anchor_z;
-static float g_skill_slip;                 /* desviacion de raiz antes del footLock, unidades de campo */
+static int g_skill_lock_ok[2];             /* footLock activo por pie: 0 = R (t1_12), 1 = L (t1_13) */
+static float g_skill_lock_x[2], g_skill_lock_z[2];   /* ancla mundial del tobillo bloqueado, unidades de campo */
+static float g_skill_off_x, g_skill_off_z; /* desplazamiento acumulado de raiz del footLock (persiste al salir) */
+static float g_skill_slip;                 /* residual XZ del pie bloqueado, unidades de campo */
 static float g_skill_tx, g_skill_tz;
 static const char *const k_skill_ids[14] = {
     "arcoiris", "doble_toque", "doble_toque_basico", "doble_toque_parado", "doble_toque_salto",
@@ -1029,7 +1030,8 @@ static const char *const k_skill_ids[14] = {
 
 static void skill_end(void) {
     g_skill_ok = 0;
-    g_skill_anchor_ok = 0;
+    for (int i = 0; i < 2; i++) { g_skill_lock_ok[i] = 0; g_skill_lock_x[i] = g_skill_lock_z[i] = 0.0f; }
+    g_skill_off_x = g_skill_off_z = 0.0f;
     g_skill_slip = 0.0f;
     skillclip_debug_clear();
 }
@@ -2212,21 +2214,43 @@ static void feint_state_hook(void) {
             g_flick.tx += g_flick.wx * k; g_flick.tz += g_flick.wz * k;
         }
         if (g_skill_ok) {
-            float ms = 0.0f;
-            const float lw = fmaxf(skillclip_footlock_weight(&g_skill, frame / 60.0f, SKILL_FOOT_L, &ms),
-                                   skillclip_footlock_weight(&g_skill, frame / 60.0f, SKILL_FOOT_R, &ms));
-            if (lw > 0.0f) {
-                const float pre_x = g_flick.tx, pre_z = g_flick.tz;
-                if (!g_skill_anchor_ok) {
-                    g_skill_anchor_x = g_flick.tx; g_skill_anchor_z = g_flick.tz; g_skill_anchor_ok = 1;
+            /* footLock sobre el tobillo dibujado: el ancla es la posicion mundial del pie y se
+             * corrige la raiz con realimentacion (un cuadro de retraso de la pose dibujada), sin
+             * congelar ni teletransportar al jugador; el desplazamiento acumulado persiste al
+             * cerrar la ventana para que la raiz continue continua. */
+            float a[2][3];
+            const int have_feet = flick_ankles(a);
+            const float unit = 13465.0f / 52.5f;
+            const float max_step = 0.25f * unit;
+            float best_w = 0.0f, best_ex = 0.0f, best_ez = 0.0f;
+            g_skill_slip = 0.0f;
+            for (int k = 0; k < 2; k++) {
+                const int foot = (k == 0) ? SKILL_FOOT_R : SKILL_FOOT_L;   /* a[0]=t1_12 R, a[1]=t1_13 L */
+                float ms = 0.0f;
+                const float lw = skillclip_footlock_weight(&g_skill, frame / 60.0f, foot, &ms);
+                const char *fname = (k == 0) ? "R" : "L";
+                if (lw > 0.0f && have_feet) {
+                    if (!g_skill_lock_ok[k]) {
+                        g_skill_lock_x[k] = a[k][0]; g_skill_lock_z[k] = a[k][2]; g_skill_lock_ok[k] = 1;
+                        if (g_skill_debug) fprintf(stderr, "[skill] footLock %s inicio f %.0f (ancla %.2f, %.2f m)\n",
+                                                   fname, frame, a[k][0] / unit, a[k][2] / unit);
+                    }
+                    float ex = g_skill_lock_x[k] - a[k][0], ez = g_skill_lock_z[k] - a[k][2];
+                    const float e = hypotf(ex, ez);
+                    g_skill_slip = e;
+                    if (e > max_step && e > 1e-6f) { ex *= max_step / e; ez *= max_step / e; }
+                    if (lw > best_w) { best_w = lw; best_ex = ex; best_ez = ez; }
+                } else {
+                    if (g_skill_lock_ok[k] && g_skill_debug) fprintf(stderr, "[skill] footLock %s fin f %.0f\n", fname, frame);
+                    g_skill_lock_ok[k] = 0;
                 }
-                g_skill_slip = hypotf(pre_x - g_skill_anchor_x, pre_z - g_skill_anchor_z);
-                g_flick.tx += (g_skill_anchor_x - g_flick.tx) * lw;
-                g_flick.tz += (g_skill_anchor_z - g_flick.tz) * lw;
-            } else if (!g_skill_anchor_ok) {
-                g_skill_anchor_x = g_flick.tx; g_skill_anchor_z = g_flick.tz;
             }
-            if (lw <= 0.0f) { g_skill_anchor_ok = 0; g_skill_slip = 0.0f; }
+            if (best_w > 0.0f) {
+                g_skill_off_x += best_ex * best_w;
+                g_skill_off_z += best_ez * best_w;
+            }
+            g_flick.tx += g_skill_off_x;
+            g_flick.tz += g_skill_off_z;
         }
         g_flick.px = g_flick.tx - g_flick.gx; g_flick.pz = g_flick.tz - g_flick.gz;
         psp_write_f32(ch + 0xE0u, g_flick.px);
@@ -2245,8 +2269,10 @@ static void feint_state_hook(void) {
             iz = g_flick.fz * imp[2] + g_flick.sz * imp[0];
             const float unit = 13465.0f / 52.5f;
             const int fstate = lw <= 0.0f ? 0 : (g_skill_slip > ms * unit ? -1 : 1);
+            float exp_x = g_skill_tx, exp_z = g_skill_tz;
+            if (!g_move->pitch) { exp_x = psp_read_f32(b + 0x10u); exp_z = psp_read_f32(b + 0x18u); }
             skillclip_debug_set(psp_read_f32(b + 0x10u), psp_read_f32(b + 0x18u),
-                                g_skill_tx, g_skill_tz, ix, iz, g_flick.tx, g_flick.tz, fstate);
+                                exp_x, exp_z, ix, iz, g_flick.tx, g_flick.tz, fstate);
         }
     }
     if (psp_read32(PES6_BALL_PTR)) {

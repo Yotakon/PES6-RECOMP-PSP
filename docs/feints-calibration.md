@@ -55,9 +55,11 @@ Referencias: `docs/87-fintas-pes2021.md` (reglas PES 2021 y errores ya cometidos
   bordes tiende a 0) y `preserveSpin` conserva el giro del toque. El release de `exit_touch`
   solo actua dentro de `+/-blendOut`.
 - **`footLocks`**: ventana `startTime`/`endTime` del pie de apoyo, `lockXZ`, `lockY` y
-  `maxAllowedSlip`. El runtime ancla la posición de raíz durante la ventana con rampa de
-  0,05 s; si el pie patina más de `maxAllowedSlip` en el reporte, amplía/desplaza la ventana
-  o corrige el clip.
+  `maxAllowedSlip`. El runtime ancla el tobillo dibujado (`pes6_chara_feet`, `t1_12` R /
+  `t1_13` L) y corrige la raíz con realimentación por la pose anterior (rampa de 0,05 s,
+  tope de 0,25 m por cuadro); el desplazamiento acumulado se conserva al cerrar la ventana
+  para no teletransportar. Si el pie patina más de `maxAllowedSlip` en el reporte, amplía o
+  desplaza la ventana, o corrige el clip.
 - **`speedCompensation`**: `minPlayRate`/`maxPlayRate` acotan `ritmo` en `flick_rate()` y en
   `an+0x28`; `blendTime` suaviza el cambio. No subas el damping global del balón ni fuerces
   `ball.position = foot` (prohibido por las reglas del repo).

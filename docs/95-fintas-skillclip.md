@@ -227,3 +227,20 @@ prueba en dispositivo Android (el overlay solo se dibuja con debug activo).
 - Guia `docs/feints-calibration.md` actualizada (horneado, ajuste de campos, umbrales y debug).
   Pendiente de dispositivo/APK (CI); el overlay y las pruebas estaticas no requieren cambios
   en los manifiestos versionados.
+
+## 13. Corrección del footLock tras la prueba alfa (01/01/2027)
+
+- El anclaje anterior en `rules.c` sustituía la posición de raíz por el ancla durante la
+  ventana `footLock` y al salir volvía a la trayectoria del clip: el jugador se congelaba y
+  saltaba a la salida (visible como transporte/patinaje y contactos perdidos en todos los
+  clips; solo el sombrero atrás disimulaba parte por su vuelo). El `footLock` no usaba la
+  pose del tobillo.
+- Ahora se lee el tobillo dibujado (`flick_ankles`/`pes6_chara_feet`: `t1_12` R, `t1_13` L),
+  se fija su ancla mundial al abrir cada ventana y se corrige la raíz por realimentación
+  (error del cuadro anterior * peso de rampa, tope 0,25 m/cuadro). El desplazamiento
+  acumulado (`g_skill_off_x/z`) se mantiene al cerrar la ventana, así la raíz continúa
+  continua; sin pose de tobillos no se aplica anclaje. Con `PES6_SKILL_DEBUG=1` se registra
+  `[skill] footLock R/L inicio|fin` y la marca de color usa el residual real frente a
+  `maxAllowedSlip`. El overlay deja de dibujar el destino antiguo (0,0) en clips `lift`.
+- `bash tools/fintas_skill_test.sh` PASS (14 manifiestos, 0 fallos; sin cambios en manifiestos).
+  Pendiente nueva APK alfa para comprobar en dispositivo.
