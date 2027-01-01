@@ -295,7 +295,9 @@ static const pes6_ge_mesh *hook_scene(const float camera[12], int *count) {
     return list;
 }
 static int hook_overlay(const float view[12], pes6_ge_pt *out, int max) {
-    const int n = g_overlay(view, out, max);
+    /* Un solo bloque 'O' con el colector agregado (clima + overlays independientes). En
+     * reproduccion rec_side_get deja g_overlay = rep_overlay y los extras vacios. */
+    const int n = overlay_collect(view, out, max);
     if (REC_NOW) {
         const int32_t k = n < 0 ? 0 : n > max ? max : n;
         rec_put("O", 1); rec_put(&k, sizeof k); rec_put(out, (size_t)k * sizeof *out);
@@ -321,7 +323,7 @@ static void rec_side_put(void) {
     z.mesh_scale = g_mesh_scale; z.mesh_swap = g_mesh_swap; z.morph_on = g_morph_on;
     memcpy(z.mesh_off, g_mesh_off, sizeof z.mesh_off); memcpy(z.mesh_rot, g_mesh_rot, sizeof z.mesh_rot);
     z.hooks = (g_mesh ? 1u : 0) | (g_body ? 2u : 0) | (__atomic_load_n(&g_ball, __ATOMIC_ACQUIRE) ? 4u : 0) |
-              (g_scene_mesh ? 8u : 0) | (g_overlay ? 16u : 0);
+              (g_scene_mesh ? 8u : 0) | (overlay_any() ? 16u : 0);
     z.gl_scale = 1; z.gl_wide = 480;
     z.view_wide = g_view_wide;               /* 16:9: cuanto se ensancha la vista 3D (vertex_transform) */
 #ifdef PES6_HAVE_GL
@@ -353,6 +355,8 @@ static void rec_side_get(void) {
     g_ball = z.hooks & 4 ? rep_ball : NULL;
     g_scene_mesh = z.hooks & 8 ? rep_scene : NULL;
     g_overlay = z.hooks & 16 ? rep_overlay : NULL;
+    for (int i = 0; i < PES6_GE_OVERLAY_SLOTS; i++)
+        __atomic_store_n(&g_extra_overlay[i], NULL, __ATOMIC_RELEASE);
 #ifdef PES6_HAVE_GL
     if (G.on) {                              /* la misma resolucion y el mismo ancho (16:9) */
         G.scale = z.gl_scale < 1 ? 1 : z.gl_scale > 4 ? 4 : z.gl_scale;

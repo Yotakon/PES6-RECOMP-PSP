@@ -49,9 +49,11 @@ Referencias: `docs/87-fintas-pes2021.md` (reglas PES 2021 y errores ya cometidos
 - **`speedCompensation`**: `minPlayRate`/`maxPlayRate` acotan `ritmo` en `flick_rate()` y en
   `an+0x28`; `blendTime` suaviza el cambio. No subas el damping global del balón ni fuerces
   `ball.position = foot` (prohibido por las reglas del repo).
-- **Debug overlay** (`PES6_SKILL_DEBUG=1`): verde = balón real; amarillo = destino/esperado;
-  línea amarilla = trayectoria esperada; cian = vector de impulso en `exit_touch`; cuadrado
-  del pie de apoyo verde = footLock activo, rojo = slip.
+- **Debug overlay** (`PES6_SKILL_DEBUG=1`): independiente de `weather.c`
+  (`runtime/common/skillclip_debug.c`, registrado directamente en el GE solo con manifiesto
+  activo). Verde = balón real; amarillo = destino/esperado; línea amarilla = trayectoria
+  esperada; cian = vector de impulso en `exit_touch`; cuadrado del pie de apoyo verde =
+  footLock activo, rojo = slip.
 
 ## 3. Umbrales de error (docs/95 y `tools/fintas_skill.py`)
 

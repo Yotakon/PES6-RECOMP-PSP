@@ -216,14 +216,20 @@ void pes6_ge_face_eye_uv_get(float out[4]);
 /* No pintar lo que salga de estas direcciones hasta el siguiente modelo: el pelo del juego. */
 void pes6_ge_hide(uint64_t lo, uint64_t hi);
 
-/* World-space triangles of our own (weather.c) drawn over the 3D scene, under the HUD: after the last
- * skinned primitive of a frame, before its first 2D one, with that primitive's camera, tested against
- * the depth buffer and blended. view is the GE's 4x3; returns how many of out[max] it filled. */
+/* World-space triangles of our own (weather.c, debug overlays) drawn over the 3D scene, under the HUD:
+ * after the last skinned primitive of a frame, before its first 2D one, with that primitive's camera,
+ * tested against the depth buffer and blended. view is the GE's 4x3; returns how many of out[max] it
+ * filled. The base overlay (weather.c) is set with pes6_ge_set_overlay; independent extras are added
+ * with pes6_ge_add_overlay and run in registration order after it, sharing the same vertex budget. */
 typedef struct { float x, y, z; uint32_t rgba; } pes6_ge_pt;
 typedef int (*pes6_ge_overlay_fn)(const float view[12], pes6_ge_pt *out, int max);
 /* Width over height of the camera the overlay is being drawn with; only inside the overlay callback. */
 float pes6_ge_overlay_aspect(void);
 void pes6_ge_set_overlay(pes6_ge_overlay_fn fn);
+#define PES6_GE_OVERLAY_SLOTS 4
+/* Extra overlays: returns 0 on success (idempotent if already registered), -1 if full or fn is NULL. */
+int  pes6_ge_add_overlay(pes6_ge_overlay_fn fn);
+void pes6_ge_remove_overlay(pes6_ge_overlay_fn fn);
 /* Textured triangles from the overlay callback (weather.c: splashes and breath), one RGBA
  * texture per call, in the same world/camera space as pes6_ge_pt. Only valid while the overlay
  * callback runs: the batch is drawn at once, so the caller may reuse its vertex array. */

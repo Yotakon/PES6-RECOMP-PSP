@@ -75,12 +75,6 @@ float skillclip_clamp_play_rate(const skillclip_spec *s, float desired);
 float skillclip_footlock_weight(const skillclip_spec *s, float time, int foot, float *max_slip);
 /* Liberacion en exit_touch: escribe impulso (m/s) y spin transferidos, escalados por peso 0..1. */
 void skillclip_release(const skillclip_spec *s, float time, float weight, float impulse_out[3], float *spin_out);
-/* Debug visual (PES6_SKILL_DEBUG=1): puntos en unidades de campo, y=arriba. */
-void skillclip_debug_clear(void);
-void skillclip_debug_set(float ball_x, float ball_z, float exp_x, float exp_z,
-                         float imp_x, float imp_z, float foot_x, float foot_z, int foot_state);
-/* Devuelve triangulos (pes6_ge_pt: x,y,z,rgba) en out, como weather.c; 0 sin debug. */
-int pes6_skill_debug_overlay(void *out, int max);
-int pes6_skill_debug_active(void);
+/* El debug visual vive en skillclip_debug.h|.c, independiente de weather.c. */
 
 #endif

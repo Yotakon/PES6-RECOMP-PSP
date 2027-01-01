@@ -44,15 +44,18 @@ dan por rotos sin revisión manual.
 - `tools/data/fintas_skill/*.json`: 14 manifiestos SkillClipSpec horneados con datos reales.
 - `runtime/common/skillclip.h|.c`: cargador JSON y controlador híbrido: peso de contacto
   (`0→1→0` con `blendIn/Out` y curvas), `maxSnapDistance` con degradación a steering
-  correctivo, `playRate` acotado, ventanas `footLock` con rampa, release de impulso/spin y
-  overlay 3D de debug (`PES6_SKILL_DEBUG=1`).
+  correctivo, `playRate` acotado, ventanas `footLock` con rampa y release de impulso/spin.
 - `runtime/common/rules.c`: carga del manifiesto en `flick_start` si existe
   `assets/animations/feints/skillclips/<id>.json` (o `PES6_SKILLCLIPS`), clamp de ritmo en
   `flick_rate`/`an+0x28`, límite de destino en `flick_roll`, anclaje de raíz en `footLock`,
   puntos de debug; `PES6_SKILL=0` lo apaga. Sin manifiesto el comportamiento es el de antes.
-- `runtime/common/weather.c` + CMake desktop/Android: overlay de debug y enlace del módulo.
+- `runtime/common/weather.c`: solo clima; ya no incluye ni dibuja el debug de fintas.
+  CMake desktop/Android enlaza `skillclip.c` y `skillclip_debug.c`.
 - `tools/skillclip_test.c`, `tools/fintas_skill_test.sh`: prueba host (curvas, maxSnap,
   playRate, footLock, release, sin NaN) contra los 14 manifiestos.
+- `runtime/common/skillclip_debug.h|.c`: overlay 3D de debug independiente de `weather.c`;
+  se registra directamente en el GE (`pes6_ge_add_overlay`/`pes6_ge_remove_overlay`) solo
+  cuando `rules.c` lo activa con `PES6_SKILL_DEBUG=1` y un manifiesto cargado.
 - `docs/feints-calibration.md`: guía de horneado, calibración y umbrales.
 
 ## 4. Resultados Baseline vs Nuevo (medidos por el horneador)
@@ -84,3 +87,20 @@ PES6_SKILL_DEBUG=1 PES6_SKILLCLIPS=tools/data/fintas_skill ./build/android/... #
 Riesgos/limitaciones: decodificación `.mot` inferida (ver §2), puntera modelada como esfera
 de holgura alrededor del tobillo `t1_12/t1_13` (no hay hueso de puntera en el rig de 19
 huesos), contactos con rivales no modelados, y el overlay solo se dibuja con debug activo.
+
+## 6. Overlay de debug independiente de weather (01/01/2027)
+
+- `weather.c` vuelve a ser solo clima: sin `#include "skillclip.h"` ni llamada al overlay de
+  fintas en `draw()`.
+- `ge.h|ge.c`: el overlay base (weather, `pes6_ge_set_overlay`) y hasta
+  `PES6_GE_OVERLAY_SLOTS` (4) overlays extra independientes con
+  `pes6_ge_add_overlay`/`pes6_ge_remove_overlay` se recolectan en orden en un mismo buffer;
+  `OVERLAY_MAX` pasa de 8192 a 16384 vértices compartidos.
+- `ge_rec.c`: la captura envuelve el colector agregado y escribe un único bloque `'O'`; al
+  reproducir se usa `rep_overlay` como overlay base y se vacían los extras.
+- `skillclip_debug.c|h`: conserva estado y dibujo (trayectoria, balón, destino, impulso y
+  `footLock`); `skillclip.c` queda solo con carga y controlador. CMake desktop/Android añade
+  el módulo; el test host sigue compilando `skillclip.c` sin GE.
+- Verificación: `bash tools/fintas_skill_test.sh` PASS en host; el workflow de fintas añade
+  comprobación de sintaxis de `skillclip_debug.c` con y sin GE. Compilación de escritorio/
+  Android y prueba en dispositivo: pendientes de CI/APK.

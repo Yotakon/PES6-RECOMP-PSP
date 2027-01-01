@@ -2187,3 +2187,19 @@ anteriores sobre tela (y docs/86) quedan como registro.
 - Pipeline nuevo: `tools/fintas_skill.py` (`bake`/`validate`/`audit`, `--help`) hornea y valida manifiestos SkillClipSpec por clip desde los `.mot/.root/.ball/.foot` privados; 14 manifiestos reales en `tools/data/fintas_skill/`, reporte en `build/fintaskill/metrics.{json,csv}`. Guía: `docs/feints-calibration.md`; auditoría/resultados: `docs/95-fintas-skillclip.md`.
 - Runtime: `runtime/common/skillclip.h|.c` (carga JSON, curvas de contacto `0->1->0`, `maxSnapDistance` con steering correctivo, `playRate` acotado, `footLocks`, release impulso/spin y overlay 3D con `PES6_SKILL_DEBUG=1`). `rules.c` lo activa solo si existe `assets/animations/feints/skillclips/<id>.json` o `PES6_SKILLCLIPS`; `PES6_SKILL=0` lo apaga. `weather.c` encadena el overlay; CMake desktop/Android incluye `skillclip.c`.
 - Prueba host: `bash tools/fintas_skill_test.sh` (valida golden, compila `tools/skillclip_test.c` con gcc y prueba los 14 manifiestos: PASS; sin clips privados también pasa). Golden: `doble_toque_salto_trote` y `doble_toque` (WARN por hueco 0.09–0.10 m); problemáticos REJECT: `tunel_*`, `control_*`, `sombrero_recibido`, `arcoiris_atras`. Sin APK ni prueba en partido en esta sesión.
+
+## Overlay de fintas independiente de weather (01/01/2027)
+
+- `runtime/common/skillclip_debug.h|.c`: estado y dibujo del overlay de debug de fintas
+  (trayectoria, balón, destino, impulso y `footLock`) salen de `skillclip.c` y ya no pasan
+  por `weather.c`; se autorregistran en el GE con `pes6_ge_add_overlay` solo cuando
+  `rules.c` los activa con `PES6_SKILL_DEBUG=1` y manifiesto cargado.
+- `runtime/common/ge.h|ge.c`: `pes6_ge_set_overlay` sigue siendo el overlay base (clima) y
+  se añaden `pes6_ge_add_overlay`/`pes6_ge_remove_overlay` (hasta `PES6_GE_OVERLAY_SLOTS`=4
+  extras independientes) con colector común y `OVERLAY_MAX` 8192→16384. `ge_rec.c` envuelve
+  el colector agregado en un bloque `'O'` y al reproducir deja `rep_overlay` como base sin
+  extras. `weather.c` queda sin include ni llamada a fintas.
+- CMake desktop/Android añade `skillclip_debug.c`; `tools/fintas_skill_test.sh` sigue
+  pasando en host y `.github/workflows/fintas-skill.yml` comprueba la sintaxis de
+  `skillclip_debug.c` con y sin `PES6_SKILL_NO_GE`. Compilación de escritorio/Android y
+  prueba en dispositivo pendientes de CI/APK.

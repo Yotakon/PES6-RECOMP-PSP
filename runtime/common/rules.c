@@ -13,6 +13,7 @@
 #include "weather.h"
 #include "settings.h"
 #include "skillclip.h"
+#include "skillclip_debug.h"
 
 #include <psprecomp/cpu.h>
 #include <psprecomp/dispatch.h>

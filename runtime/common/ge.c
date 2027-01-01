@@ -2724,7 +2724,7 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base) {
     if (m->hair) mesh_draw(m->hair, base);                   /* piezas encadenadas (pelo, ojos, inner...) */
 }
 
-/* ---- the overlay (weather.c): see pes6_ge_set_overlay ------------------- */
+/* ---- overlays (weather.c and independent debug overlays): see ge.h -------- */
 
 /* La vista principal de la camara, capturada en el hilo del juego cuando camera_apply llama a
  * camera_set_view (retorno 0x08839240). La copia de 0x089D66D0 no se puede leer desde el hilo GE:
@@ -2765,8 +2765,9 @@ static int main_camera_view(float out[12]) {
     return sum > 0.5f;
 }
 
-#define OVERLAY_MAX 8192
+#define OVERLAY_MAX 16384
 static pes6_ge_overlay_fn g_overlay;
+static pes6_ge_overlay_fn g_extra_overlay[PES6_GE_OVERLAY_SLOTS];
 static pes6_ge_scene_fn g_scene_mesh;
 static int g_scene_world_on;
 void pes6_ge_set_scene(pes6_ge_scene_fn fn) { g_scene_mesh = fn; }
@@ -2805,6 +2806,56 @@ static struct {
 static int g_scene_drawn;            /* escena P6M dibujada en el cuadro actual */
 
 void pes6_ge_set_overlay(pes6_ge_overlay_fn fn) { g_overlay = fn; }
+
+int pes6_ge_add_overlay(pes6_ge_overlay_fn fn) {
+    if (!fn) return -1;
+    for (int i = 0; i < PES6_GE_OVERLAY_SLOTS; i++) {
+        pes6_ge_overlay_fn cur = __atomic_load_n(&g_extra_overlay[i], __ATOMIC_ACQUIRE);
+        if (cur == fn) return 0;
+        if (cur) continue;
+        pes6_ge_overlay_fn expect = NULL;
+        if (__atomic_compare_exchange_n(&g_extra_overlay[i], &expect, fn, 0,
+                                        __ATOMIC_RELEASE, __ATOMIC_ACQUIRE)) return 0;
+        if (expect == fn) return 0;
+    }
+    return -1;
+}
+
+void pes6_ge_remove_overlay(pes6_ge_overlay_fn fn) {
+    if (!fn) return;
+    for (int i = 0; i < PES6_GE_OVERLAY_SLOTS; i++)
+        if (__atomic_load_n(&g_extra_overlay[i], __ATOMIC_ACQUIRE) == fn)
+            __atomic_store_n(&g_extra_overlay[i], NULL, __ATOMIC_RELEASE);
+}
+
+static int overlay_any(void) {
+    if (g_overlay) return 1;
+    for (int i = 0; i < PES6_GE_OVERLAY_SLOTS; i++)
+        if (__atomic_load_n(&g_extra_overlay[i], __ATOMIC_ACQUIRE)) return 1;
+    return 0;
+}
+
+/* Colector comun para el overlay base (clima) y los independientes (debug de fintas): todos
+ * escriben en el mismo out[max] en orden y el presupuesto se comparte sin desbordar. Durante
+ * una reproduccion de captura (ge_rec.c) solo existe el overlay base, que es rep_overlay. */
+static int overlay_collect(const float view[12], pes6_ge_pt *out, int max) {
+    int n = 0;
+    if (g_overlay && max > 0) {
+        int k = g_overlay(view, out, max);
+        if (k < 0) k = 0;
+        if (k > max - n) k = max - n;
+        n += k;
+    }
+    for (int i = 0; i < PES6_GE_OVERLAY_SLOTS; i++) {
+        pes6_ge_overlay_fn fn = __atomic_load_n(&g_extra_overlay[i], __ATOMIC_ACQUIRE);
+        if (!fn || n >= max) continue;
+        int k = fn(view, out + n, max - n);
+        if (k < 0) k = 0;
+        if (k > max - n) k = max - n;
+        n += k;
+    }
+    return n;
+}
 
 /* The camera of the scene being drawn. Animated models come already in view space (identity
  * matrices: the bones carry the camera), so it is the matrix of the static geometry: the one
@@ -3104,7 +3155,7 @@ static void overlay_draw(void) {
     int shn = 0;
     const pes6_ge_pt *shp = pes6_ps2shadows_build(camera, &shn);
     if (shp && shn >= 3) overlay_pts_draw(src_cmd, src_proj, camera, shp, shn, 1);
-    const int count = g_overlay ? hook_overlay(camera, g_pts, OVERLAY_MAX) : 0;
+    const int count = overlay_any() ? hook_overlay(camera, g_pts, OVERLAY_MAX) : 0;
     g_ov_call = 0;
     if (count >= 3) overlay_pts_draw(src_cmd, src_proj, camera, g_pts, count, 1);
 }
@@ -3204,7 +3255,7 @@ GE_STAGE static void draw_prim(uint32_t arg) {
             g_scene_drawn = 1;
         }
     }
-    if (g_overlay || g_scene_mesh) {
+    if (overlay_any() || g_scene_mesh) {
         if (S.cmd[C_CLEARMODE] & 1) {
             /* el borrado de cuadro empieza una ventana nueva */
             g_ov.n = 0; g_fb.valid = 0; g_fb.drawn = 0; g_scene_drawn = 0;

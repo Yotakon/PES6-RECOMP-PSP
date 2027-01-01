@@ -2,10 +2,19 @@ name: Fintas SkillClipSpec
 on:
   push:
     paths: ['tools/fintas_skill.py', 'tools/skillclip_test.c', 'tools/fintas_skill_test.sh',
-            'runtime/common/skillclip.*', 'tools/data/fintas_skill/**', 'docs/feints-calibration.md',
-            'docs/95-fintas-skillclip.md', '.github/workflows/fintas-skill.yml']
+            'runtime/common/skillclip.*', 'runtime/common/skillclip_debug.*',
+            'runtime/common/ge.c', 'runtime/common/ge.h', 'runtime/common/ge_rec.c',
+            'runtime/common/weather.c', 'runtime/common/rules.c',
+            'runtime/desktop/CMakeLists.txt', 'runtime/android/CMakeLists.txt',
+            'tools/data/fintas_skill/**', 'docs/feints-calibration.md',
+            'docs/95-fintas-skillclip.md', 'AGENTS.md', '.github/workflows/fintas-skill.yml']
   pull_request:
-    paths: ['tools/fintas_skill.py', 'tools/skillclip_test.c', 'runtime/common/skillclip.*', 'tools/data/fintas_skill/**']
+    paths: ['tools/fintas_skill.py', 'tools/skillclip_test.c', 'tools/fintas_skill_test.sh',
+            'runtime/common/skillclip.*', 'runtime/common/skillclip_debug.*',
+            'runtime/common/ge.c', 'runtime/common/ge.h', 'runtime/common/ge_rec.c',
+            'runtime/common/weather.c', 'runtime/common/rules.c',
+            'runtime/desktop/CMakeLists.txt', 'runtime/android/CMakeLists.txt',
+            'tools/data/fintas_skill/**']
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -13,3 +22,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validador y prueba host del controlador
         run: bash tools/fintas_skill_test.sh
+      - name: skillclip_debug.c compila con y sin GE
+        run: |
+          gcc -fsyntax-only -std=gnu11 -Wall -Wextra -Werror -Iruntime/common runtime/common/skillclip_debug.c
+          gcc -fsyntax-only -std=gnu11 -Wall -Wextra -Werror -DPES6_SKILL_NO_GE -Iruntime/common runtime/common/skillclip_debug.c
