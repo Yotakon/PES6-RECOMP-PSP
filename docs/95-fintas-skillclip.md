@@ -18,24 +18,31 @@
 
 ## 2. Inventario y auditoría (datos reales, 14 clips)
 
-Golden candidatos (pasan el validador, sin `REJECT`): `doble_toque_salto_trote` (2 contactos
-claros, hueco 0,098 m, slip 0,119→0,010 m) y `doble_toque` (2 contactos, hueco 0,089 m,
-cambios de velocidad máximos de la tabla `.ball`). Candidatos buenos adicionales:
-`arcoiris_parado` y `arcoiris_flick` (OK estricto).
-Problemáticos (REJECT por hueco > 0,10 m o sin mínimo de contacto claro):
-`tunel_parado`, `tunel_trote`, `control_pie`, `control_rodilla`, `sombrero_recibido`
-(una sola clave `.ball`, que es el destino del toque y no la trayectoria por cuadro) y
-`arcoiris_atras` (0,125 m). Evidencia: `build/fintaskill/metrics.csv` y `bake --only`.
+Golden (familia arcoiris, sin `REJECT`): `arcoiris` (2 contactos, hueco 0,076 m),
+`arcoiris_parado` (2 contactos, hueco 0,099 m) y `arcoiris_flick` (3 contactos, hueco
+0,093 m). Los tres quedan en WARN por el hueco de la malla real de bota P6M, no por
+decodificación. Problemáticos con `REJECT` por hueco > 0,10 m: `doble_toque` (0,106 m),
+`arcoiris_atras` (0,108 m), `tunel_parado`, `tunel_trote`, `control_pie`,
+`control_rodilla` y `sombrero_recibido`; estos cinco últimos tienen una sola clave `.ball`
+(el destino del toque, no la trayectoria por cuadro). Evidencia: `build/fintaskill/metrics.csv`
+y `python3 tools/fintas_skill.py audit`.
 
-Modelo físico del horneador: `.mot` PSP con cabecera `0x20011119`, claves a 15 Hz,
-fotogramas de 164 B (4 int16 raíz + 3 float posición + 18 cuaterniones), cuaterniones
-(x,y,z,w) con reflexión Y en todos los huesos y Y de raíz negada; esqueleto `t1_00..t1_18`
-de `assets/bodies/body0996.p6m`; unidades de modelo a campo con `FLICK_MODEL_SCALE=0.5626`
-y `13465/52.5` unidades de campo/m; holgura pie-balón `FLICK_FOOT_CLEAR=69` unidades de
-modelo; radio del balón 0,108686 m. Limitación conocida: la decodificación del `.mot` es
-inferida del formato de fotograma de `docs/74` (no hay spec privada del `.mot`); por eso los
-huecos de clips con una sola clave `.ball` salen grandes y se marcan REJECT/REVIEW, no se
-dan por rotos sin revisión manual.
+Formato `.mot` verificado y estricto: descriptor PES 6 PS2 tipo 2, u32 en `+0x18` con el
+offset del bloque, magia `0x20011119` en el bloque, `flags=0x20000002`, `max_time` f32 en
+`+8`, offset de la tabla en `+0x10`; claves contiguas de 164 B desde el bloque `+0x1C`
+(4 int16 raíz + 3 f32 posición + 18 cuaterniones int16), tabla `u32 N` + N pares
+`(tiempo f32, offset u32)`: la entrada `j` da el tiempo de la clave `j+1`, la clave 0 está
+en `t=0` y la última entrada es el centinela `0.0`. El horneador valida magia, flags,
+contigüidad, offsets, tiempos crecientes, `max_time == última clave` y centinela; si algo
+no cuadra lanza error y no hornea. Base: formato leído en `PES6Patcher/research/Pes6Research/
+AnimCommand.cs` y comprobado contra `0_text.afs` de PES 6 PS2 y los 14 `.mot` privados.
+Cuaterniones (x,y,z,w) con reflexión Y en todos los huesos y Y de raíz negada; esqueleto
+`t1_00..t1_18` de `assets/bodies/body0996.p6m`; unidades de modelo a campo con
+`FLICK_MODEL_SCALE=0.5626` y `13465/52.5` unidades de campo/m; radio del balón 0,108686 m.
+La puntera ya no se sustituye por una esfera en el tobillo: el horneador lee del P6M los
+triángulos de bota rígidos a `t1_12`/`t1_13` (peso 128, un único hueso), los posa con el
+cuaternión global del pie y calcula la distancia exacta punto-triángulo a la superficie del
+balón (algoritmo de Ericson), restando el radio del balón.
 
 ## 3. Arquitectura y archivos
 
@@ -62,14 +69,24 @@ dan por rotos sin revisión manual.
 
 | Clip | Hueco contacto (m) | Slip XZ baseline (m) | Slip XZ nuevo (m) | Slip Y baseline→nuevo (m) | Veredicto |
 |---|---:|---:|---:|---:|---|
-| doble_toque | 0,089 | 0,000 | 0,000 | 0,000→0,000 | WARN |
-| doble_toque_salto_trote | 0,098 | 0,119 | 0,010 | 0,029→0,002 | WARN |
-| arcoiris_parado | 0,027 | 0,503 | 0,040 | 0,045→0,004 | OK |
-| arcoiris_flick | 0,059 | 0,545 | 0,044 | 0,046→0,004 | OK |
-| arcoiris_atras | 0,125 | 0,245 | 0,020 | 0,041→0,003 | REJECT |
-| tunel_parado | 0,618 | 0,188 | 0,015 | 0,044→0,004 | REJECT |
-| control_pie | 0,423 | 0,208 | 0,017 | 0,050→0,004 | REJECT |
-| sombrero_recibido | 0,380 | 0,144 | 0,012 | 0,046→0,004 | REJECT |
+| arcoiris | 0,076 | 0,000 | 0,000 | 0,000→0,000 | WARN |
+| arcoiris_parado | 0,099 | 0,379 | 0,030 | 0,045→0,004 | WARN |
+| arcoiris_flick | 0,093 | 0,512 | 0,041 | 0,046→0,004 | WARN |
+| doble_toque | 0,106 | 0,000 | 0,000 | 0,000→0,000 | REJECT |
+| doble_toque_basico | 0,099 | 0,667 | 0,053 | 0,042→0,003 | WARN |
+| doble_toque_parado | 0,045 | 0,133 | 0,011 | 0,021→0,002 | OK |
+| doble_toque_salto | 0,017 | 0,792 | 0,063 | 0,028→0,002 | WARN |
+| doble_toque_salto_trote | 0,098 | 0,115 | 0,009 | 0,029→0,002 | WARN |
+| arcoiris_atras | 0,108 | 0,231 | 0,018 | 0,041→0,003 | REJECT |
+| tunel_parado | 0,573 | 0,373 | 0,030 | 0,026→0,002 | REJECT |
+| tunel_trote | 0,488 | 0,000 | 0,000 | 0,000→0,000 | REJECT |
+| control_pie | 0,415 | 0,241 | 0,019 | 0,052→0,004 | REJECT |
+| control_rodilla | 0,266 | 0,380 | 0,030 | 0,043→0,004 | REJECT |
+| sombrero_recibido | 0,382 | 0,111 | 0,009 | 0,046→0,004 | REJECT |
+
+Estas métricas son con la tabla de tiempos corregida (clave 0 en t=0 y última clave
+incluida) y la malla real de bota; sustituyen a las anteriores, que usaban la tabla
+desplazada una clave y una holgura esférica de tobillo.
 
 `newFootSlip` es la proyección determinista del bloqueo (residual 8 % del baseline tras
 aplicar `footLock`; el test host reproduce la rampa y comprueba la reducción). No se ha
@@ -84,9 +101,10 @@ python3 tools/fintas_skill.py audit
 PES6_SKILL_DEBUG=1 PES6_SKILLCLIPS=tools/data/fintas_skill ./build/android/... # en CI/dispositivo
 ```
 
-Riesgos/limitaciones: decodificación `.mot` inferida (ver §2), puntera modelada como esfera
-de holgura alrededor del tobillo `t1_12/t1_13` (no hay hueso de puntera en el rig de 19
-huesos), contactos con rivales no modelados, y el overlay solo se dibuja con debug activo.
+Riesgos/limitaciones: ya no hay decodificación `.mot` inferida (formato PES 6 PS2 tipo 2
+verificado y validado) ni puntera esférica (malla real de bota P6M, distancia exacta
+punto-triángulo); siguen sin modelarse los contactos con rivales en el horneador y falta la
+prueba en dispositivo Android (el overlay solo se dibuja con debug activo).
 
 ## 6. Overlay de debug independiente de weather (01/01/2027)
 

@@ -2186,7 +2186,7 @@ anteriores sobre tela (y docs/86) quedan como registro.
 
 - Pipeline nuevo: `tools/fintas_skill.py` (`bake`/`validate`/`audit`, `--help`) hornea y valida manifiestos SkillClipSpec por clip desde los `.mot/.root/.ball/.foot` privados; 14 manifiestos reales en `tools/data/fintas_skill/`, reporte en `build/fintaskill/metrics.{json,csv}`. Guía: `docs/feints-calibration.md`; auditoría/resultados: `docs/95-fintas-skillclip.md`.
 - Runtime: `runtime/common/skillclip.h|.c` (carga JSON, curvas de contacto `0->1->0`, `maxSnapDistance` con steering correctivo, `playRate` acotado, `footLocks`, release impulso/spin y overlay 3D con `PES6_SKILL_DEBUG=1`). `rules.c` lo activa solo si existe `assets/animations/feints/skillclips/<id>.json` o `PES6_SKILLCLIPS`; `PES6_SKILL=0` lo apaga. `weather.c` encadena el overlay; CMake desktop/Android incluye `skillclip.c`.
-- Prueba host: `bash tools/fintas_skill_test.sh` (valida golden, compila `tools/skillclip_test.c` con gcc y prueba los 14 manifiestos: PASS; sin clips privados también pasa). Golden: `doble_toque_salto_trote` y `doble_toque` (WARN por hueco 0.09–0.10 m); problemáticos REJECT: `tunel_*`, `control_*`, `sombrero_recibido`, `arcoiris_atras`. Sin APK ni prueba en partido en esta sesión.
+- Prueba host: `bash tools/fintas_skill_test.sh` (valida golden, compila `tools/skillclip_test.c` con gcc y prueba los 14 manifiestos: PASS; sin clips privados también pasa). Clasificación corregida el 01/01/2027 (ver sección siguiente): golden familia `arcoiris` (`arcoiris`, `arcoiris_parado`, `arcoiris_flick`); problemáticos REJECT: `doble_toque`, `tunel_*`, `control_*`, `sombrero_recibido`, `arcoiris_atras`. Sin APK ni prueba en partido en esta sesión.
 
 ## Overlay de fintas independiente de weather (01/01/2027)
 
@@ -2203,3 +2203,22 @@ anteriores sobre tela (y docs/86) quedan como registro.
   pasando en host y `.github/workflows/fintas-skill.yml` comprueba la sintaxis de
   `skillclip_debug.c` con y sin `PES6_SKILL_NO_GE`. Compilación de escritorio/Android y
   prueba en dispositivo pendientes de CI/APK.
+
+## Fintas: .mot verificado y malla real de bota (01/01/2027)
+
+- `tools/fintas_skill.py` deja de inferir el `.mot`: lee el descriptor PES 6 PS2 tipo 2
+  verificado (u32 en `+0x18` → bloque `0x20011119`, flags `0x20000002`, `max_time` f32,
+  tabla `u32 N` + pares tiempo/offset; la entrada `j` da el tiempo de la clave `j+1`, clave
+  0 en t=0 y centinela 0 al final; 164 B/clave) y valida magia, flags, contigüidad de
+  claves, offsets, tiempos crecientes, `max_time == última clave` y centinela. Corrige la
+  lectura anterior, que desplazaba los tiempos una clave y descartaba la última.
+- La puntera ya no es una esfera alrededor de `t1_12/t1_13`: `read_foot_mesh()` extrae del
+  P6M los triángulos de bota rígidos a esos huesos (peso 128, un único hueso), los posa con
+  el cuaternión global del pie y mide la distancia exacta punto-triángulo (Ericson) a la
+  superficie del balón menos su radio; el suelo del modelo es la Y mínima del P6M en reposo.
+- Manifiestos y métricas regenerados: golden `arcoiris`/`arcoiris_parado`/`arcoiris_flick`
+  sin REJECT (WARN por hueco 0,076–0,099 m); `doble_toque` y `arcoiris_atras` pasan a
+  REJECT por hueco 0,106/0,108 m; `fintas_skill_test.sh` valida la familia arcoiris como
+  golden y re-hornea `arcoiris_parado`/`arcoiris_flick` con el decodificador estricto.
+  Siguen pendientes: contactos con rivales en el horneador y prueba en dispositivo.
+- Docs: `docs/95-fintas-skillclip.md` §2/§4/riesgos y `docs/feints-calibration.md`.

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Hornea y valida manifiestos SkillClipSpec para las fintas PES 2021 del port.
 
-Lee los clips privados (.mot + tablas .root/.ball/.foot) de un directorio de feints,
-decodifica el motion PSP (cabecera 0x20011119, claves a 15 Hz, fotogramas de 164 B:
-4 int16 de cuaternion de raiz + 3 float de posicion + 18 cuaterniones de huesos 1..18),
-reconstruye el esqueleto t1_00..t1_18 con el rig de un cuerpo P6M y calcula por cuadro
-(60 Hz) distancia superficie pie-balon, velocidad tangencial del pie, deslizamiento del
-pie de apoyo y candidatos de contacto. Escribe un manifiesto JSON por clip y un reporte
-JSON/CSV.
+Lee los clips privados (.mot + tablas .root/.ball/.foot) de un directorio de feints.
+El descriptor .mot es el formato PES 6 PS2 tipo 2 verificado (magia 0x20011119, claves
+contiguas de 164 B, tabla de tiempos/offsets con tiempo de la clave j+1 y centinela 0;
+se valida cada campo y se rechaza si no cuadra). Reconstruye el esqueleto t1_00..t1_18
+con el P6M del cuerpo y usa la malla real de cada bota (triangulos rigidos a t1_12/t1_13
+del P6M) para calcular por cuadro (60 Hz) la distancia exacta superficie bota-balon, la
+velocidad del hueso de contacto, el deslizamiento del pie de apoyo y los candidatos de
+contacto. Escribe un manifiesto JSON por clip y un reporte JSON/CSV.
 
 Uso:
   fintas_skill.py bake --feints DIR --out MANIFIESTOS [--report DIR] [--body C.p6m]
@@ -30,7 +31,6 @@ FIELD_PER_M = 13465.0 / 52.5          # unidades de campo por metro (rules.c)
 ROOT_PER_M = 419.515453               # unidades de .root por metro (FLICK_PITCH_ROOT)
 FLICK_PITCH_ROOT = FIELD_PER_M / ROOT_PER_M
 MODEL_SCALE = 0.5626                  # FLICK_MODEL_SCALE: unidades de campo por unidad de modelo
-FOOT_CLEAR_MODEL = 69.0               # FLICK_FOOT_CLEAR: radio balon + media bota (modelo)
 BALL_RADIUS_M = 0.108686              # docs/87 12.2
 FRAMES_HZ = 60.0
 MOTION_HZ = 15.0
@@ -115,7 +115,8 @@ def read_p6m_rig(path):
         if not str(b["name"]).startswith("t1_"):
             raise SystemExit("%s: hueso %d no es t1_NN (%s)" % (path, i, b["name"]))
         out.append(dict(parent=int(b["parent"]) if int(b["parent"]) < 0xFFFFFFFF else -1,
-                        name=str(b["name"]), t=tuple(float(x) for x in b["t"])))
+                        name=str(b["name"]), t=tuple(float(x) for x in b["t"]),
+                        r=tuple(float(x) for x in b["r"])))
     return out
 
 
@@ -156,30 +157,66 @@ def qrot(q, v):
 
 
 def read_mot(path):
-    """Devuelve (max_time, keys) con keys=[(tiempo_s, root_pos, [19 cuaterniones xyzw])].
-    El .mot PSP guarda los cuaterniones en (x,y,z,w) con el mundo en Y invertida: se
-    refleja Y en todos los huesos (-x,y,-z,w) y se niega la Y de la raiz, como en
-    tools/ps2/pes6_anim_to_p6m.py (docs/74)."""
+    """Lee un descriptor PES 6 PS2 tipo 2 verificado (0x20011119, claves de 164 B).
+
+    Formato del descriptor (verificado contra 0_text.afs de PES 6 PS2 y los .mot
+    privados; tests de PES6Patcher research/Pes6Research/AnimCommand.cs):
+      - u32 en +0x18 = offset del bloque de animacion (aqui 0x1C).
+      - bloque +0: magia 0x20011119; +4 flags (tipo 2, comprimido, sin bit 8);
+        +8 max_time f32; +0x10 offset relativo de la tabla de claves.
+      - claves contiguas desde bloque+0x1C, 164 B cada una; la tabla va justo
+        despues: u32 N y N pares (tiempo f32, offset u32). El par j guarda el
+        tiempo de la clave j+1; la entrada N-1 es el centinela 0 de vuelta a la
+        clave 0. La clave 0 esta en t=0; las demas en table[j].time.
+      - clave: 4 int16 cuaternion raiz + 3 f32 posicion raiz + 18 cuaterniones
+        int16 (huesos 1..18), en ejes del juego con Y hacia abajo: se refleja Y
+        en todos los cuaterniones (-x,y,-z,w) y en la posicion de raiz.
+    Devuelve (max_time, keys) con keys=[(tiempo_s, root_pos, [19 cuaterniones xyzw])]."""
     b = open(path, "rb").read()
-    if len(b) < 0x38:
-        raise ValueError("mot truncado")
-    magic, _flags, max_time, _loop, toff, _r0, _r1, _crc = struct.unpack_from("<8I", b, 0x1C)
+    if len(b) < 0x1C:
+        raise ValueError("mot truncado (%d B)" % len(b))
+    anim = struct.unpack_from("<I", b, 0x18)[0]
+    if anim < 0x1C or anim + 0x1C > len(b):
+        raise ValueError("mot: offset de bloque invalido 0x%X" % anim)
+    magic, flags = struct.unpack_from("<II", b, anim)
     if magic != 0x20011119:
         raise ValueError("mot sin magia 0x20011119")
-    tab = 0x1C + toff
-    n = struct.unpack_from("<I", b, tab)[0]
-    if n < 2 or n > 512:
+    if ((flags >> 28) & 15) != 2 or not (flags & 2) or (flags & 8):
+        raise ValueError("mot: flags 0x%08X no son tipo 2 comprimido" % flags)
+    max_time = struct.unpack_from("<f", b, anim + 8)[0]
+    if not math.isfinite(max_time) or max_time <= 0.0:
+        raise ValueError("mot: max_time invalido %r" % max_time)
+    table = anim + struct.unpack_from("<I", b, anim + 0x10)[0]
+    first = anim + 0x1C
+    if table < first + 4 or table + 4 > len(b):
+        raise ValueError("mot: tabla de claves fuera del archivo")
+    n = struct.unpack_from("<I", b, table)[0]
+    if n < 1 or n > 4096:
         raise ValueError("mot con %d claves" % n)
+    if first + 164 * n != table:
+        raise ValueError("mot: %d claves no llenan el hueco hasta la tabla" % n)
+    if table + 4 + 8 * n > len(b):
+        raise ValueError("mot: tabla de claves truncada")
+    times = [0.0] * n
+    for j in range(n - 1):
+        t, off = struct.unpack_from("<fI", b, table + 4 + 8 * j)
+        if off != 0x1C + 164 * j:
+            raise ValueError("mot: clave %d con offset 0x%X no contiguo" % (j, off))
+        if not math.isfinite(t) or not (t > times[j]):
+            raise ValueError("mot: clave %d con tiempo no creciente %.6f" % (j + 1, t))
+        times[j + 1] = float(t)
+    sentinel_t, sentinel_off = struct.unpack_from("<fI", b, table + 4 + 8 * (n - 1))
+    if sentinel_t != 0.0 or sentinel_off != 0x1C + 164 * (n - 1):
+        raise ValueError("mot: entrada final de la tabla no es el centinela 0")
+    if abs(times[-1] - max_time) > 1e-5 * max(1.0, max_time):
+        raise ValueError("mot: max_time %.6f != ultima clave %.6f" % (max_time, times[-1]))
     keys = []
-    for i in range(n):
-        t, o = struct.unpack_from("<fI", b, tab + 4 + 8*i)
-        if not (t > 0.0):
-            continue        # entrada final de la tabla: duracion/centinela, no es una clave
-        base = 0x1C + o
-        if base + 164 > len(b):
-            raise ValueError("fotograma %d fuera del archivo" % i)
+    for i, t in enumerate(times):
+        base = first + 164 * i
         rq = struct.unpack_from("<4h", b, base)
         rp = struct.unpack_from("<3f", b, base + 8)
+        if not all(math.isfinite(x) for x in rp):
+            raise ValueError("mot: posicion de raiz no finita en clave %d" % i)
         raw = [rq] + [struct.unpack_from("<4h", b, base + 20 + 8*k) for k in range(18)]
         qs = []
         for v in raw:
@@ -241,6 +278,133 @@ def pose(rig, sample):
     return glob
 
 
+def read_foot_mesh(path, rig):
+    """Malla real de cada bota desde el P6M (sin sustitutos de puntera):
+    triangulos cuyos 3 vertices tienen peso 128 y unico hueso t1_12 (R) o t1_13 (L).
+    Guarda los vertices en espacio de reposo respecto al hueso, y el suelo del
+    cuerpo (y minima del P6M en reposo) para medir alturas en metros."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "p6m"))
+    import p6m_lib as P6M
+    m = P6M.read_p6m(open(path, "rb").read())
+    verts = m["vertices"]
+    idx = m["indices"]
+    floor_y = min(float(v[0][1]) for v in verts)
+    # globals de reposo t1_00..t1_18 (t y r del SKEL)
+    glob = []
+    for i, bn in enumerate(rig):
+        q = qnorm(bn["r"])
+        if bn["parent"] < 0:
+            glob.append((q, list(bn["t"])))
+        else:
+            pq, pp = glob[bn["parent"]]
+            off = qrot(pq, bn["t"])
+            glob.append((qnorm(qmul(pq, q)), [pp[j] + off[j] for j in range(3)]))
+    out = {"floor_y": floor_y, "feet": {}}
+    for foot, jid in (("R", 12), ("L", 13)):
+        rigid = set()
+        for vi, v in enumerate(verts):
+            j = v[4]; w = v[5]
+            used = [(int(j[k]), int(w[k])) for k in range(4) if int(w[k]) > 0]
+            if len(used) == 1 and used[0] == (jid, 128):
+                rigid.add(vi)
+        tris = []
+        for t in range(len(idx) // 3):
+            a, b, c = int(idx[3*t]), int(idx[3*t+1]), int(idx[3*t+2])
+            if a in rigid and b in rigid and c in rigid:
+                tris.append((a, b, c))
+        if not tris:
+            raise SystemExit("%s: sin triangulos rigidos al hueso %s (t1_%02d)" % (path, foot, jid))
+        rest_pos = glob[jid][1]
+        rel = [[verts[vi][0][k] - rest_pos[k] for k in range(3)] for vi in sorted(rigid)]
+        remap = {vi: k for k, vi in enumerate(sorted(rigid))}
+        tri_rel = [(remap[a], remap[b], remap[c]) for a, b, c in tris]
+        out["feet"][foot] = {"bone": jid, "rest_pos": rest_pos, "rel": rel, "tris": tri_rel}
+    return out
+
+
+def pose_foot_mesh(foot_mesh, foot, glob):
+    """Triangulos de la bota en unidades de modelo P6M, Y arriba, colocados con
+    la rotacion espacial de la animacion (cuaternion global del hueso del pie)."""
+    info = foot_mesh["feet"][foot]
+    q, p = glob[info["bone"]]
+    pts = []
+    for rel in info["rel"]:
+        r = qrot(q, rel)
+        pts.append((p[0] + r[0], p[1] + r[1], p[2] + r[2]))
+    return pts
+
+
+def point_tri_dist(p, a, b, c):
+    """Distancia exacta punto-triangulo (Ericson, Real-Time Collision Detection).
+    Devuelve (distancia, punto mas cercano)."""
+    ab = [b[i]-a[i] for i in range(3)]
+    ac = [c[i]-a[i] for i in range(3)]
+    ap = [p[i]-a[i] for i in range(3)]
+    d1 = ab[0]*ap[0] + ab[1]*ap[1] + ab[2]*ap[2]
+    d2 = ac[0]*ap[0] + ac[1]*ap[1] + ac[2]*ap[2]
+    if d1 <= 0.0 and d2 <= 0.0:
+        q = a
+    else:
+        bp = [p[i]-b[i] for i in range(3)]
+        d3 = ab[0]*bp[0] + ab[1]*bp[1] + ab[2]*bp[2]
+        d4 = ac[0]*bp[0] + ac[1]*bp[1] + ac[2]*bp[2]
+        if d3 >= 0.0 and d4 <= d3:
+            q = b
+        else:
+            vc = d1*d4 - d3*d2
+            if vc <= 0.0 and d1 >= 0.0 and d3 <= 0.0:
+                v = d1 / (d1 - d3) if d1 != d3 else 0.0
+                q = [a[i] + ab[i]*v for i in range(3)]
+            else:
+                cp = [p[i]-c[i] for i in range(3)]
+                d5 = ab[0]*cp[0] + ab[1]*cp[1] + ab[2]*cp[2]
+                d6 = ac[0]*cp[0] + ac[1]*cp[1] + ac[2]*cp[2]
+                if d6 >= 0.0 and d5 <= d6:
+                    q = c
+                else:
+                    vb = d5*d2 - d1*d6
+                    if vb <= 0.0 and d2 >= 0.0 and d6 <= 0.0:
+                        w = d2 / (d2 - d6) if d2 != d6 else 0.0
+                        q = [a[i] + ac[i]*w for i in range(3)]
+                    else:
+                        va = d3*d6 - d5*d4
+                        if va <= 0.0 and (d4 - d3) >= 0.0 and (d5 - d6) >= 0.0:
+                            w = (d4 - d3) / ((d4 - d3) + (d5 - d6)) if (d4 - d3) + (d5 - d6) != 0.0 else 0.0
+                            q = [b[i] + (c[i]-b[i])*w for i in range(3)]
+                        else:
+                            den = 1.0 / (va + vb + vc) if (va + vb + vc) != 0.0 else 0.0
+                            v = vb * den
+                            w = vc * den
+                            q = [a[i] + ab[i]*v + ac[i]*w for i in range(3)]
+    dx = p[0]-q[0]; dy = p[1]-q[1]; dz = p[2]-q[2]
+    return math.sqrt(dx*dx + dy*dy + dz*dz), q
+
+
+def foot_mesh_gap(ball, foot_mesh, foot, glob, root, root_q, adv, lat, f, s_axis):
+    """Distancia minima superficie bota - superficie balon (m) en el marco del campo."""
+    pts = pose_foot_mesh(foot_mesh, foot, glob)
+    floor_y = foot_mesh["floor_y"]
+    # modelo -> campo: misma colocacion que el resto de clip_frames
+    world = []
+    for wp in pts:
+        rel = [wp[j]-root[j] for j in range(3)]
+        side = rel[0]*s_axis[0] + rel[2]*s_axis[2]
+        fwd = rel[0]*f[0] + rel[2]*f[2]
+        x = (lat + side * MODEL_SCALE) / FIELD_PER_M
+        z = (adv + fwd * MODEL_SCALE) / FIELD_PER_M
+        y = (wp[1] - floor_y) * MODEL_SCALE / FIELD_PER_M
+        world.append((x, y, z))
+    info = foot_mesh["feet"][foot]
+    best = 1e30
+    # ball[1] ya es altura sobre el suelo en metros
+    bp = ball
+    for ia, ib, ic in info["tris"]:
+        d, _cp = point_tri_dist(bp, world[ia], world[ib], world[ic])
+        if d < best:
+            best = d
+    return best - BALL_RADIUS_M
+
+
 def interp_table(rows, frame, frame_col=0):
     if not rows:
         return None
@@ -269,6 +433,9 @@ def ball_xy(ball_rows, frame, pitch):
     return v[0] * MODEL_SCALE, v[2] * MODEL_SCALE
 
 
+FOOT_MESH = None
+
+
 def clip_frames(feints, move_id):
     """Devuelve por cuadro [0..last] un dict con pies (m), balon (m), huecos y velocidades."""
     meta = MOVES[move_id]
@@ -295,7 +462,7 @@ def clip_frames(feints, move_id):
             side = rel[0] * s_axis[0] + rel[2] * s_axis[2]
             fx = (lat + side * MODEL_SCALE) / FIELD_PER_M
             fz = (adv + fwd * MODEL_SCALE) / FIELD_PER_M
-            fy = abs(p[1]) * MODEL_SCALE / FIELD_PER_M
+            fy = (p[1] - FOOT_MESH["floor_y"]) * MODEL_SCALE / FIELD_PER_M
             feet[foot] = (fx, fy, fz)
         ball = None
         bxy = ball_xy(ball_rows, frame, meta["pitch"])
@@ -303,20 +470,20 @@ def clip_frames(feints, move_id):
             if meta["pitch"]:
                 ball = (bxy[0] / FIELD_PER_M, BALL_RADIUS_M, bxy[1] / FIELD_PER_M)
             else:
+                # .ball: frame side up forward, en ejes del modelo (se proyectan sobre
+                # los ejes del clip f/s, igual que la malla de la bota); y negativo = arriba.
                 kx, ky, kz = interp_table(ball_rows, frame)
                 kx *= MODEL_SCALE
                 kz *= MODEL_SCALE
                 fwd = kx * f[0] + kz * f[2]
                 side = kx * s_axis[0] + kz * s_axis[2]
-                ball = ((lat + side) / FIELD_PER_M, (abs(ky) * MODEL_SCALE / FIELD_PER_M) + BALL_RADIUS_M * 0.0,
+                ball = ((lat + side) / FIELD_PER_M,
+                        abs(ky) * MODEL_SCALE / FIELD_PER_M,
                         (adv + fwd) / FIELD_PER_M)
-        clearance = FOOT_CLEAR_MODEL * MODEL_SCALE / FIELD_PER_M
         gaps = {}
         for foot in ("R", "L"):
             if ball:
-                fx, fy, fz = feet[foot]
-                d = math.sqrt((fx-ball[0])**2 + (fy-ball[1])**2 + (fz-ball[2])**2)
-                gaps[foot] = d - clearance
+                gaps[foot] = foot_mesh_gap(ball, FOOT_MESH, foot, glob, root, glob[0][0], adv, lat, f, s_axis)
             else:
                 gaps[foot] = None
         out.append(dict(frame=frame, t=frame / FRAMES_HZ, root=(adv/FIELD_PER_M, lat/FIELD_PER_M),
@@ -566,10 +733,11 @@ def worst(issues):
 # ----------------------------- comandos -----------------------------------------
 
 def cmd_bake(a):
-    global RIG
+    global RIG, FOOT_MESH
     feints = a.feints or default_feints()
     body = find_body(a.body)
     RIG = read_p6m_rig(body)
+    FOOT_MESH = read_foot_mesh(body, RIG)
     out = a.out
     os.makedirs(out, exist_ok=True)
     report_dir = a.report or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "fintaskill")
@@ -646,9 +814,11 @@ def cmd_validate(a):
 
 def cmd_audit(a):
     """Fase 1: inventario de clips, golden candidatos y problematicos con evidencia."""
-    global RIG
+    global RIG, FOOT_MESH
     feints = a.feints or default_feints()
-    RIG = read_p6m_rig(find_body(a.body))
+    body = find_body(a.body)
+    RIG = read_p6m_rig(body)
+    FOOT_MESH = read_foot_mesh(body, RIG)
     print("feints: %s" % feints)
     for mid in MOVE_ORDER:
         if not os.path.isfile(os.path.join(feints, MOVES[mid]["file"])):

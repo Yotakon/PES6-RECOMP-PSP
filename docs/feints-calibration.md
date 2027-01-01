@@ -33,7 +33,9 @@ Referencias: `docs/87-fintas-pes2021.md` (reglas PES 2021 y errores ya cometidos
 
 - **`contacts`**: `time` en segundos (cuadro/60), `foot` L/R, `bone` `t1_12`/`t1_13`,
   `type` `feint_touch`/`exit_touch` (y `approach` si se modela la carrera previa),
-  `impulse` vector m/s del pie en el toque, `spin` rad/s, `radiusOffset` hueco medido.
+  `impulse` vector m/s del pie en el toque, `spin` rad/s, `radiusOffset` hueco medido
+  entre la malla real de la bota P6M (triángulos rígidos a `t1_12`/`t1_13`) y la superficie
+  del balón (el `.mot` se decodifica con el formato PES 6 PS2 tipo 2 validado).
   El horneador detecta mínimos locales de la distancia superficie pie-balón; si un clip no
   tiene mínimo claro (p. ej. `.ball` con una sola clave destino), revisa el clip de origen
   antes de editar `time` a mano.
