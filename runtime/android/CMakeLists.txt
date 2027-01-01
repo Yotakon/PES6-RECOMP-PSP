@@ -2,7 +2,7 @@
 # Configure with the NDK toolchain; tools/android_build.sh does it all:
 #   cmake -S runtime/android -B runtime/android/build \
 #         -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake \
-#         -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26
+#         -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29
 cmake_minimum_required(VERSION 3.16)
 project(pes6port_android C CXX)
 set(CMAKE_C_STANDARD 11)

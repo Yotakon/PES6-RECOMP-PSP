@@ -13,6 +13,10 @@ Es una app aparte (`com.pes6port.iso`): convive en el teléfono con la del usuar
 (`com.pes6port`, APK `bundle`), con sus propios datos. Construir una APK ya no borra las otras de
 `build/android/`.
 
+Requisitos de la app: ARM64, Android 10 (API 29) o superior y Vulkan 1.1 hardware (el render es
+Vulkan 1.1; sin OpenGL en Android), ~1,3 GB libres para la ISO copiada, EBOOT y mods, y ~320 MB
+de RAM en partido. `docs/14-android.md` detalla los requisitos de compilación y uso.
+
 En el menú previo aparece una fila **ISO** encima de Controles:
 
 | Estado | Valor | Línea de ayuda |
@@ -43,9 +47,9 @@ copia, Jugar no arranca.
    comprueba antes que hay espacio. Copiarla y no leerla en su sitio: la E/S del juego abre la ISO
    por ruta varias veces a la vez (`fopen`), y reabrir el descriptor del selector por
    `/proc/self/fd` puede fallar con el almacenamiento con permisos de Android.
-3. **El orden del arranque** (`runtime/android/main.c`, `android_main`): el presentador GL, los mods
-   y el menú van ahora **antes** de cargar el EBOOT y abrir la ISO (el presentador es solo
-   OpenGL; no toca la memoria del juego). En las APK `bundle` y `mods` no cambia nada visible:
+3. **El orden del arranque** (`runtime/android/main.c`, `android_main`): el presentador Vulkan, los
+   mods y el menú van ahora **antes** de cargar el EBOOT y abrir la ISO (el presentador es solo
+   Vulkan; no toca la memoria del juego). En las APK `bundle` y `mods` no cambia nada visible:
    `bundle` no tiene fila ISO (el juego va dentro); `mods` con los datos puestos por adb la
    muestra como «PES6 lista».
 4. Una mala elección no rompe una copia buena: el EBOOT solo se reescribe si la ISO nueva es la

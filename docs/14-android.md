@@ -12,11 +12,19 @@ adb shell am start -n com.pes6port/android.app.NativeActivity
 adb shell cat /sdcard/Android/data/com.pes6port/files/pes6.log     # el "stderr" del host
 ```
 
-Requisitos: SDK de Android (build-tools, una plataforma ≥ 34) y **NDK 27**
+Requisitos para compilar: SDK de Android (build-tools y una plataforma ≥ 34), **NDK 27**
 (`sdkmanager "ndk;27.2.12479018"`; con las cmdline-tools de Homebrew queda en
-`/opt/homebrew/share/android-commandlinetools/ndk/`, el script lo busca ahí también). Sin Gradle
-ni Java: es una `NativeActivity` empaquetada a mano (`aapt2` + `zipalign` + `apksigner`, clave de
-depuración en `build/android-debug.keystore`).
+`/opt/homebrew/share/android-commandlinetools/ndk/`, el script lo busca ahí también), JDK
+(`javac` + `d8`), CMake ≥ 3.16 y `glslc` del NDK (o `glslangValidator`) para los shaders Vulkan.
+Sin Gradle: es una `NativeActivity` empaquetada a mano (`aapt2` + `zipalign` + `apksigner`, clave
+de depuración en `build/android-debug.keystore`).
+
+Requisitos para jugar: ARM64, **Android 10 (API 29)** y **Vulkan 1.1** hardware
+(`VK_KHR_swapchain`); ~320 MB de RAM del proceso en partido y ~1,3 GB libres para la ISO copiada,
+EBOOT y mods. El manifiesto declara `minSdkVersion 29` y
+`android.hardware.vulkan.version = 0x401000` (Vulkan 1.1.0). La app Android se compila siempre con
+`PES6_USE_VK` (`runtime/common/ge_vk.c` pide `VK_API_VERSION_1_1`); no hay backend OpenGL en
+Android. Detalle en `docs/35-apk-iso.md` y `docs/43-vulkan.md`.
 
 **Los datos del juego no van en el APK**: el script los copia a
 `/sdcard/Android/data/com.pes6port/files/` (`EBOOT.elf`, `pes6.iso`). Sin ellos la app muestra
@@ -26,8 +34,8 @@ una pantalla roja unos segundos y sale.
 
 | Pieza | Cómo |
 |---|---|
-| `main.c` | `android_main` con `native_app_glue`: EGL + **OpenGL ES 3** (`ge_gl.c`, el mismo backend que `--gpu`), **AAudio** (`pes6_audio_pull`), tiempo real, entrada |
-| `CMakeLists.txt` | `libpes6.so`: C recompilado (ELF + overlays) + runtime del toolkit + `runtime/common` |
+| `main.c` | `android_main` con `native_app_glue`: **Vulkan 1.1** (`ge_vk.c`, `PES6_USE_VK`; sin EGL/GLES en el camino Vulkan), **AAudio** (`pes6_audio_pull`), tiempo real, entrada |
+| `CMakeLists.txt` | `libpes6.so` (cargador) y `libpes6_vk.so` (juego): C recompilado (ELF + overlays) + runtime del toolkit + `runtime/common`, con shaders SPIR-V |
 | Hilos | Android no tiene `makecontext/swapcontext`: `threadman.c` usa un cambio de contexto propio en ensamblador AArch64 (`psp_ctx_switch`) |
 | Táctil | stick analógico flotante a la izquierda (ver iteraciones 22–24); rombo a la derecha = △ ○ ✕ □; L sobre el rombo, R en la esquina superior derecha; abajo al centro = SELECT / START |
 | Mando | teclas `DPAD_*`, `BUTTON_A/B/X/Y`, `L1/R1`, `START/SELECT` |

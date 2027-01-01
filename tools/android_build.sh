@@ -106,7 +106,7 @@ TERMUX_CMAKE=()
 [ "$TERMUX" = 1 ] && TERMUX_CMAKE=(-DCMAKE_SYSTEM_NAME=Linux)
 cmake -S "$ROOT/runtime/android" -B "$ROOT/runtime/android/build" \
       -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" "${TERMUX_CMAKE[@]}" \
-      -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-26 -DCMAKE_BUILD_TYPE=Release \
+      -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-29 -DCMAKE_BUILD_TYPE=Release \
       -DPES6_APP_VERSION="$VERSION" -DPES6_PRODUCT_VERSION="$PRODUCT" -DPES6_LOBBY_SERVER="${PES6_LOBBY_SERVER:-}" $(eboot_defs) > "$OUT.cmake.log" 2>&1 \
   || { mkdir -p "$OUT"; tail -20 "$OUT.cmake.log"; exit 1; }
 cmake --build "$ROOT/runtime/android/build" -j"${JOBS:-3}"
@@ -146,7 +146,7 @@ apk_add "$OUT/base.apk" lib "$OUT/pkg/lib"
 # Java helpers (Wi-Fi Direct): classes.dex at the APK root.
 mkdir -p "$OUT/classes" "$OUT/dex"
 javac --release 8 -cp "$JAR" -d "$OUT/classes" $(find "$ROOT/runtime/android/java" -name '*.java')
-"$BT/d8" --release --min-api 26 --lib "$JAR" --output "$OUT/dex" $(find "$OUT/classes" -name '*.class')
+"$BT/d8" --release --min-api 29 --lib "$JAR" --output "$OUT/dex" $(find "$OUT/classes" -name '*.class')
 apk_add "$OUT/base.apk" classes.dex "$OUT/dex/classes.dex"
 if [ "$BUNDLE" = 1 ]; then
     # -0: stored, so the host reads the ISO in place (AAsset_openFileDescriptor64).

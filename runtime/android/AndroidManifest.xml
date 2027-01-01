@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.pes6port" android:versionCode="1" android:versionName="0.1">
-    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
-    <uses-feature android:glEsVersion="0x00030000" android:required="true" />
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="34" />
+    <!-- El render es Vulkan 1.1 (runtime/common/ge_vk.c, PES6_USE_VK): no hay backend OpenGL en Android.
+         android:version usa la codificación de vulkan.h: Vulkan 1.1.0 = 0x00401000. -->
+    <uses-feature android:name="android.hardware.vulkan.version" android:version="0x401000" android:required="true" />
     <!-- WIRELESS mode: UDP between devices on the local network (runtime/common/net.c) -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />

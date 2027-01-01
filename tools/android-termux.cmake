@@ -18,8 +18,8 @@ endif()
 
 set(CMAKE_C_COMPILER   "${TERMUX_PREFIX}/bin/aarch64-linux-android-clang")
 set(CMAKE_CXX_COMPILER "${TERMUX_PREFIX}/bin/aarch64-linux-android-clang++")
-set(CMAKE_C_COMPILER_TARGET   aarch64-linux-android26)
-set(CMAKE_CXX_COMPILER_TARGET aarch64-linux-android26)
+set(CMAKE_C_COMPILER_TARGET   aarch64-linux-android29)
+set(CMAKE_CXX_COMPILER_TARGET aarch64-linux-android29)
 
 # ndk-multilib has no AAudio stub (AAudio arrived in API 26): link against an empty
 # libaaudio.so; at run time the phone's /system/lib64/libaaudio.so is the one that loads.
@@ -34,8 +34,8 @@ if(NOT EXISTS "${PES6_STUB_DIR}/libaaudio.so")
   endif()
 endif()
 
-set(CMAKE_C_FLAGS_INIT   "-fPIC -D__ANDROID_API__=26 -U__TERMUX__")
-set(CMAKE_CXX_FLAGS_INIT "-fPIC -D__ANDROID_API__=26 -U__TERMUX__")
+set(CMAKE_C_FLAGS_INIT   "-fPIC -D__ANDROID_API__=29 -U__TERMUX__")
+set(CMAKE_CXX_FLAGS_INIT "-fPIC -D__ANDROID_API__=29 -U__TERMUX__")
 
 set(CMAKE_EXE_LINKER_FLAGS_INIT
     "-L${TERMUX_PREFIX}/lib -L${TERMUX_PREFIX}/opt/ndk-multilib/aarch64-linux-android/lib -L${PES6_STUB_DIR}")
