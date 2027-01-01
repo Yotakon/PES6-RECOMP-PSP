@@ -1,8 +1,28 @@
 # PES6-RECOMP
 
+<p align="center">
+  <img src="docs/img/icon.png" alt="Icono de PES6-RECOMP" width="140">
+</p>
+
 Pro Evolution Soccer 6 (PSP) en Android, de forma nativa y sin emulador. El objetivo es mejorar la experiencia del PES 6 original: sin ligas ni parches añadidos, con el audio original y la cámara original.
 
+Más información sobre el proyecto en el canal de YouTube: [@yotakkon](https://youtube.com/@yotakkon?si=ebzAu-CpMEC5w-Wf).
+
 Es un fork de [haveniiii/PES6ANDROIDPORT](https://github.com/haveniiii/PES6ANDROIDPORT) (GPL-3.0). Sigue otro enfoque y otro proyecto, y no es una versión de aquel.
+
+## Qué añade este port (no forma parte del PES 6 original)
+
+El juego base, sus equipos, ligas, audio y cámara son los del PES 6 de PSP (`ULES00476`); este port no mete ligas ni parches de terceros por defecto. Lo que sí es propio del port y no estaba en el PES 6 de PSP:
+
+- **Ejecución nativa en Android:** recompilación estática del juego con render Vulkan 1.1 (P6VK), entrada táctil/mando y multijugador local WIRELESS por WiFi/WiFi Direct, sin emulador.
+- **Sistemas de juego traídos de otras versiones:** desarrollo de jugadores de Liga Máster según las reglas de PES 6 PS2 (`docs/50`), fintas basadas en PES 2021 con clips `SkillClip` (`docs/87`, `docs/95`) y manga interior («inner») por jugador con piezas y textura de PES 2021 (`docs/87-inner-por-jugador.md`).
+- **Modelos y mods opcionales:** cuerpos P6M (PS2/PC/PES 2021), caras, pelos, botines, kits, balones, logos, música y estadios nativos P6PAK, con importadores en el menú y soporte de mods/carpetas Kitserver. Los assets de juego no van en la APK: cada usuario aporta su ISO y, si quiere, sus mods.
+
+## Vistas previas
+
+| Launcher | Juego |
+|---|---|
+| ![Launcher](docs/img/menu.png) | ![Partido](docs/img/match.jpg) |
 
 ## Requisitos para jugar
 
