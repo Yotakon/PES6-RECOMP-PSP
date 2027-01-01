@@ -368,7 +368,9 @@ static int write_p6m(const char *stem, const pcmodel *m, const pcmodel *hair) {
         }
     }
     M.profile = hair ? P6M_PROFILE_FULL : P6M_PROFILE_SIMPLE;
-    snprintf(M.source, sizeof M.source, "pcface:%s", stem);
+    /* Marca de origen: mesh.c solo aplica el troceo part[3] (texturas del juego para ojos,
+     * cuencas y boca) a las caras PES 6 PC convertidas por este conversor o por pc_face.py. */
+    snprintf(M.source, sizeof M.source, "pcface:pes6pc:%s", stem);
     char path[960], err[160] = "";
     snprintf(path, sizeof path, "%s.p6m", stem);
     int rc = p6m_file_save(path, &M, err, sizeof err);

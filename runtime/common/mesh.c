@@ -132,6 +132,12 @@ static uint64_t morph_uid_nuevo(void) {          /* pes6_mesh.morph_uid */
     return __atomic_add_fetch(&cargas, 1, __ATOMIC_RELAXED);
 }
 
+/* Solo las caras convertidas de PES 6 PC (tools/cara/pc_face.py o runtime/common/pcface.c) llevan
+ * part[3] y se dibujan por ranuras con las texturas del juego; el resto de P6M no. */
+static int es_p6m_cara_pes6_pc(const p6m_model *pm) {
+    return !strncmp(pm->source, "pcface:", 7) || !strncmp(pm->source, "pc_face:", 8);
+}
+
 /* P6M nativo: GEOM -> v[8] (x,y,z,u,v,nx,ny,nz), TEX del material -> tex_px, MORPH -> 15 gestos. */
 static int fill_from_p6m(const p6m_model *pm, pes6_mesh *m) {
     if (!pm->nv || !pm->nt || !pm->idx || !pm->pos || !pm->nrm || !pm->uv) return -1;
@@ -176,7 +182,8 @@ static int fill_from_p6m(const p6m_model *pm, pes6_mesh *m) {
             }
         }
     }
-    if (pm->part[0] + pm->part[1] + pm->part[2] <= m->nt) {
+    m->pc_pes6 = es_p6m_cara_pes6_pc(pm);
+    if (m->pc_pes6 && pm->part[0] + pm->part[1] + pm->part[2] <= m->nt) {
         m->part[0] = pm->part[0]; m->part[1] = pm->part[1]; m->part[2] = pm->part[2];
     }
     return 0;
@@ -369,8 +376,11 @@ static int fill_pieza_pack(const p6m_model *pm, int kind, pes6_mesh *m,
             }
         }
     }
-    if (kind == PK_CARA && pm->part[0] + pm->part[1] + pm->part[2] <= m->nt) {
-        m->part[0] = pm->part[0]; m->part[1] = pm->part[1]; m->part[2] = pm->part[2];
+    if (kind == PK_CARA) {
+        m->pc_pes6 = es_p6m_cara_pes6_pc(pm);
+        if (m->pc_pes6 && pm->part[0] + pm->part[1] + pm->part[2] <= m->nt) {
+            m->part[0] = pm->part[0]; m->part[1] = pm->part[1]; m->part[2] = pm->part[2];
+        }
     }
     m->id = id;
     snprintf(m->path, sizeof m->path, "%s", path);

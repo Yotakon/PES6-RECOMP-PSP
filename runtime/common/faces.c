@@ -715,7 +715,8 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
     g.line_layer = g.ground_decal = g.bilinear = g.sky = g.ad_anim = 0;
     g.unlit = 0;
     g.hair = NULL; g.morph = m->morph; g.morph_uid = m->morph_uid;
-    memcpy(g.part, m->part, sizeof g.part);
+    if (m->pc_pes6) memcpy(g.part, m->part, sizeof g.part);
+    else memset(g.part, 0, sizeof g.part);
     const pes6_ge_mesh **tail = &g.hair;
     static int pelo = -1;
     if (pelo < 0) { const char *e = getenv("PES6_PELO"); pelo = !(e && *e == '0'); }

@@ -1303,9 +1303,12 @@ El runtime lee todos los `.p6pak` de `assets/stadiums/` (p. ej. `stadium_00.p6pa
   `part[3]` y usan las texturas del juego para ojos, cuencas y boca, asi que esas piezas salian
   con el atlas de la cara (UV de plantilla) en vez de con la textura del juego: la conversion a
   P6M no se veia como la antigua a P6M1.
-- **Arreglo:** `mesh.c` copia `pm->part[3]` en `fill_from_p6m` y en `fill_pieza_pack(K_CARA)`;
-  `faces.c` lo pasa a `pes6_ge_mesh.part`; `ge.c` vuelve a trocear `mesh_draw(..., slot)` y a
+- **Arreglo (solo caras PES 6 PC):** `pcface.c` marca su salida con origen
+  `pcface:pes6pc:` (`pc_face.py` con `pc_face:`); `mesh.c` solo copia `pm->part[3]` y activa
+  `pc_pes6` cuando el origen es el conversor de caras PES 6 PC (`es_p6m_cara_pes6_pc`), tanto en
+  `fill_from_p6m` como en `fill_pieza_pack(K_CARA)`. `faces.c` pasa `part` a
+  `pes6_ge_mesh.part` solo si `pc_pes6`; `ge.c` vuelve a trocear `mesh_draw(..., slot)` y a
   dibujar cada ranura (`by_part`), con la textura/UV del juego en las ranuras 1-3 y el atlas en la
-  0; `g_face_done` se reinicia al empezar cada cabeza y se guarda en `ge_rec.c`. Las cabezas P6M
-  con materiales propios (PES 2021 y packs) tienen `part[3]=0` y siguen por el camino de piezas
+  0; `g_face_done` se reinicia al empezar cada cabeza y se guarda en `ge_rec.c`. Las demás
+  cabezas P6M (PES 2021 y packs) no entran en este camino y siguen con sus piezas y texturas
   embebidas. Documento actualizado en `docs/89-motor-3d.md`.
