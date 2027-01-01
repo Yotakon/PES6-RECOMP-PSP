@@ -55,7 +55,7 @@
 | `common/pes6_game.h` | API del juego | accesores: jugadores, balón, fichas, marcador, fases |
 | `common/pes6_tuning.h`, `tuning.c/.h` | API del juego | parámetros ajustables (`docs/25` §2) |
 | `common/pes6_hooks.h`, `rules.c/.h` | API del juego | funciones sustituibles y reglas en C (`docs/25` §3) |
-| `common/ge.c`, `ge_gl.c`, `ge.h` | firmware (GE) | intérprete de display lists y rasterizador (software / OpenGL) |
+| `common/ge.c`, `ge_gl.c`, `ge_vk.c`, `ge.h` | firmware (GE) | intérprete de display lists y rasterizador (software / OpenGL / Vulkan; Android usa siempre Vulkan 1.1) |
 | `common/mpeg.c`, `h264.c` | firmware (sceMpeg) | vídeo de la intro |
 | `common/atrac.c`, `at3.c` | firmware (sceAtrac) | música y audio ATRAC3plus |
 | `common/audio.c` | firmware (sceAudio) | canales de salida, temporización |

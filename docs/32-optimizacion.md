@@ -350,7 +350,7 @@ juego, que sincroniza por tiempo, corrige. En el Redmi se recibieron 22 datagram
 esperado (`docs/15` §14b).
 
 Arreglo: `hint_open` / `hint_frame` en `runtime/android/main.c` crean una sesión `APerformanceHint`
-(Android 13+, buscada con `dlsym` porque la APK es para Android 8) con el hilo del juego y el del GE. En
+(Android 13+, buscada con `dlsym` porque la APK es Android 10+) con el hilo del juego y el del GE. En
 cada cuadro del juego informan el tiempo de CPU del hilo del juego contra el presupuesto: 1/60 s con
 «Partido 60 fps», 1/30 s si no. El sistema ajusta las frecuencias según eso, se toque o no la pantalla.
 `PES6_HINT=0` en `env.txt` lo apaga. El registro dice `[hint] performance hint session on` o por qué no hay

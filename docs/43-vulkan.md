@@ -1,5 +1,12 @@
 # 43 — Estudio: GE en Vulkan en lugar de OpenGL ES
 
+> **Estado actual (31/12/2026):** es el backend **único de Android** (`PES6_USE_VK` se define siempre
+> en `runtime/android/CMakeLists.txt`; no hay camino OpenGL en la APK). Requisitos de la app:
+> Android 10 (API 29), ARM64 y Vulkan 1.1 hardware (`VK_KHR_swapchain`), declarado en
+> `runtime/android/AndroidManifest.xml` (`android.hardware.vulkan.version = 0x401000`). El
+> objetivo de rendimiento es Adreno 650 (Snapdragon 865/870); detalle de uso en `README.md` y
+> `docs/14-android.md`. Las secciones de abajo son el estudio y el histórico de la migración.
+
 Base: `runtime/common/ge_gl.c` (865 líneas) más `ge.c`. Referencia propia ya probada en móvil: `src/ge/ge_gpu_vk.cpp` de PES6-Recomp (backend Vulkan sobre triángulos 2D).
 
 ## Cómo está hecho hoy (OpenGL ES 3)
@@ -58,7 +65,7 @@ Las fases 1–4 están **escritas**; la 5 y la 6 necesitan un teléfono con el j
 | Controles táctiles sobre la imagen | `shaders/ov.vert`, `ov.frag` (el mismo SDF que `OV_FS` de `main.c`); `pes6_vk_overlay`, `pes6_vk_overlay_font`, `pes6_vk_swap` |
 | Android sin EGL | `runtime/android/main.c`: con `PES6_USE_VK` los nombres `EGL*` pasan a ser inertes y `eglSwapBuffers` es `pes6_vk_swap` |
 | SPIR-V | `glslc` del NDK en CMake (`-DPES6_VULKAN=ON`), `tools/spv2c.py` lo vuelca a `ge_vk_spv.h` |
-| Compilar con Vulkan | `VULKAN=1 tools/android_build.sh iso` |
+| Compilar Android | `tools/android_build.sh [iso]` (Vulkan siempre activo; ya no hay variable `VULKAN`) |
 | Comprobación en CI | `.github/workflows/vulkan-check.yml`: shaders con glslang + `spirv-val`, `ge.c` y `main.c` con el compilador del NDK, con y sin Vulkan |
 
 Cómo funciona (resumen): `gl_draw` (vértices, estado, fusión de comandos, pantalla ancha) es el de OpenGL sin cambios; `gl_flush` copia los vértices al buffer del cuadro (2 cuadros en vuelo, un `VkFence` cada uno), graba un command buffer con un render pass por tramo de comandos sobre el mismo destino y lo envía; los pipelines se crean al vuelo por (blend, profundidad, máscara, variante). La presentación blitea el destino al swapchain y deja el cuadro abierto hasta `pes6_vk_swap`, donde se dibujan los controles y se presenta.
@@ -90,7 +97,7 @@ Lo que hay que mirar en la prueba: temperatura con el mismo partido, `[fps]` (si
 `PES6_GL_TIMING=1`, la línea `[vk] per frame: … copy / record+submit / GPU wait`, que separa nuestro
 trabajo de CPU de la espera al driver.
 
-Compilar en el propio teléfono (sin SDK ni NDK): `VULKAN=1 tools/android_build.sh` detecta Termux, usa
+Compilar en el propio teléfono (sin SDK ni NDK): `tools/android_build.sh` detecta Termux, usa
 `tools/android-termux.cmake` + `tools/apk_add.py` (no hay `zip`) y firma con `build/keystore/pes6recomp.jks`.
 
 ## Fidelidad frente a PPSSPP (rama `vulkan-fidelidad`)

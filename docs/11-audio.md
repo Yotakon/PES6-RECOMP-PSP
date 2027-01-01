@@ -260,8 +260,8 @@ al valor del ajuste (Latencia: baja/normal/alta). No hace falta tocar el búfer 
 ## 10/12/2026 — mmap de AAudio y resampleo opcional (de PPSSPP)
 
 - **AAudio mmap** (`AndroidAudioMMap` de PPSSPP): `AAudioStreamBuilder_setMMapPolicy(..., AUTO)` se
-  resuelve con `dlsym` porque la APK se compila para Android 8; si el teléfono lo tiene, el mismo
-  colchón suena con menos latencia. `PES6_AUDIO_MMAP=0` lo apaga.
+  resuelve con `dlsym` porque la API puede no existir en el dispositivo (la APK es Android 10+,
+  API 29); si el teléfono lo tiene, el mismo colchón suena con menos latencia. `PES6_AUDIO_MMAP=0` lo apaga.
 - **Resampleo** (`AudioSyncMode::RESAMPLE` de PPSSPP): con `PES6_AUDIO_RESAMPLE=1` cada canal lee su
   anillo con interpolación lineal y un factor que se aparta de 1 solo ±0,2 % cuando el llenado se
   sale de la banda del colchón; sin deriva el factor es exactamente 1 y las muestras pasan intactas.

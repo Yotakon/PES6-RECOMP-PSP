@@ -2162,3 +2162,14 @@ Aprendido (22/12):
 Pedido del usuario: ya no se utiliza. Se borraron `p6mcloth.c/.h`, `cloth_vk.h`, `cloth.comp`, sus
 pruebas, la opción del menú y los enlaces de descriptor que usaba. No reintroducirla; las secciones
 anteriores sobre tela (y docs/86) quedan como registro.
+
+## Requisitos actuales y manifiesto Android (31/12/2026)
+
+- La APK Android usa **siempre Vulkan 1.1** (`PES6_USE_VK`, `runtime/common/ge_vk.c` pide
+  `VK_API_VERSION_1_1`); no hay backend OpenGL en Android. El manifiesto declara
+  `minSdkVersion 29` (Android 10), `targetSdkVersion 34` y
+  `android.hardware.vulkan.version = 0x401000` (Vulkan 1.1.0); se quitó `glEsVersion` obligatorio.
+- Requisitos de uso y compilación en `README.md`, `docs/14-android.md` y `docs/35-apk-iso.md`;
+  `tools/android_build.sh`, `tools/android-termux.cmake`, `runtime/android/CMakeLists.txt` y
+  `.github/workflows/vulkan-check.yml` compilan contra API 29. Ya no existe la variable `VULKAN`
+  del script de build (antes se documentaba en `docs/43`).

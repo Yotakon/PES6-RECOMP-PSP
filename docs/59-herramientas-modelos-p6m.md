@@ -12,8 +12,9 @@ de diseñar o medir antes de implementarlo.
   botones, barra de progreso y carga de imágenes PNG (p. ej. `Datos > Conversión`).
 - El juego recompilado se ejecuta en el host con `runtime/common/ge.c`, intérprete de listas de
   comandos GE y rasterizador software propio. Backends GPU: `ge_gl.c` (OpenGL ES 3) y `ge_vk.c`
-  (Vulkan); ambos comparten estructuras de `ge.c`. La opción por defecto en Android es
-  GLES o Vulkan según build (`VULKAN=1`).
+  (Vulkan); ambos comparten estructuras de `ge.c`. En Android es siempre `ge_vk.c` Vulkan 1.1
+  (`PES6_USE_VK`, sin backend GLES en la APK; `docs/43`); en escritorio se elige con
+  `-DPES6_VULKAN=ON`.
 - Las modificaciones al juego se hacen por hooks (`pes6_hooks.h`) y estado en `runtime/common`;
   no hay que tocar la recompilación estática (`build/gen`) para herramientas de modelos.
 - Formato de asset nativo empaquetado: **P6PAK** (`runtime/common/p6pak.c|h`, `assets.c|h`,
