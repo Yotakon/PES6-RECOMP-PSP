@@ -1346,7 +1346,10 @@ El runtime lee todos los `.p6pak` de `assets/stadiums/` (p. ej. `stadium_00.p6pa
   mezclado sin escribir Z); la pasada mezclada lleva un 3 % de sesgo de profundidad porque los
   mechones del nacimiento del pelo quedan 1-2 unidades dentro de la piel y la frente los tapaba
   (huecos en la linea del pelo; Rooney 160 se veia mal a 900/1800 px). Probado con
-  `160.p6m` a 1800x1800: linea del pelo continua y sin huecos.
+  `160.p6m` a 1800x1800: linea del pelo continua y sin huecos. Ademas el visor usa
+  interpolacion bilineal con el RGB ponderado por alfa (sin halo blanco de los texeles
+  transparentes de la paleta PS2) y luz Gouraud por vertice en vez de plana por triangulo;
+  a 1800 px la cara y el pelo ya no salen facetados ni a bloques de texel.
 - **Mismo sesgo en el juego (`ge.c`):** la pasada mezclada del pelo P6M1 suma `0.03*P[14]` a
   `cz` (equivale a acercar el pelo un 3 % en profundidad sin mover x/y), tanto en el
   rasterizador software como en el Vulkan; el resto de la profundidad sigue igual.

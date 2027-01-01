@@ -8,7 +8,7 @@
 #include <strings.h>
 
 #define PV_MAXV 2000000u
-typedef struct { float x, y, z, w; float u, v; float nx, ny, nz; uint32_t col; } vtx;
+typedef struct { float x, y, z, w; float u, v; float nx, ny, nz; float l; uint32_t col; } vtx;
 
 void p6m_view_default(p6m_view *v) {
     memset(v, 0, sizeof *v);
@@ -278,15 +278,30 @@ static void line_px(uint32_t *px, int w, int h, const float *zb, float x0, float
     }
 }
 
+/* Bilineal con repeticion, como la textura del atlas en el GE. El RGB se pondera por alfa:
+ * los texeles transparentes de la paleta PS2 traen RGB blanco y si no se evita el halo claro en
+ * los bordes del pelo. */
 static uint32_t texel(const p6m_model *m, int ti, float u, float v, uint32_t vcol) {
     if (ti >= 0 && ti < (int)m->ntex) {
         const p6m_tex *t = &m->tex[ti];
-        int x = (int)floorf(u * t->w), y = (int)floorf(v * t->h);
-        x %= t->w; if (x < 0) x += t->w;
-        y %= t->h; if (y < 0) y += t->h;
-        const uint8_t *q = t->data + ((size_t)y * t->w + x) * 4;
-        return rgba(q[0] * ((vcol & 255) / 255.0f), q[1] * (((vcol >> 8) & 255) / 255.0f),
-                    q[2] * (((vcol >> 16) & 255) / 255.0f), q[3]);
+        const float fx = u * t->w - 0.5f, fy = v * t->h - 0.5f;
+        const int ix = (int)floorf(fx), iy = (int)floorf(fy);
+        const float ax = fx - ix, ay = fy - iy;
+        const float wx[4] = { (1 - ax) * (1 - ay), ax * (1 - ay), (1 - ax) * ay, ax * ay };
+        static const int ox[4] = { 0, 1, 0, 1 }, oy[4] = { 0, 0, 1, 1 };
+        float sr = 0, sg = 0, sb = 0, sa = 0;
+        for (int k = 0; k < 4; k++) {
+            int x = (ix + ox[k]) % t->w; if (x < 0) x += t->w;
+            int y = (iy + oy[k]) % t->h; if (y < 0) y += t->h;
+            const uint8_t *q = t->data + ((size_t)y * t->w + x) * 4;
+            const float w = wx[k] * (q[3] / 255.0f);
+            sr += q[0] * w; sg += q[1] * w; sb += q[2] * w; sa += w;
+        }
+        if (sa > 1e-6f) return rgba((int)((sr / sa) * ((vcol & 255) / 255.0f) + 0.5f),
+                                    (int)((sg / sa) * (((vcol >> 8) & 255) / 255.0f) + 0.5f),
+                                    (int)((sb / sa) * (((vcol >> 16) & 255) / 255.0f) + 0.5f),
+                                    (int)(sa * 255.0f + 0.5f));
+        return rgba(0, 0, 0, 0);
     }
     return vcol;
 }
@@ -335,7 +350,10 @@ void p6m_view_render(const p6m_model *m, const p6m_view *view, uint32_t *px, int
         float nx1 = -(nx * cyaw + nz * syaw), nz1 = -nx * syaw + nz * cyaw;
         float ny1 = ny * cp - nz1 * sp, nz2 = ny * sp + nz1 * cp;
         vv[i].x = vx; vv[i].y = vy; vv[i].z = vz; vv[i].w = 1;
+        const float nlen = sqrtf(nx1*nx1 + ny1*ny1 + nz2*nz2);
+        if (nlen > 1e-9f) { nx1 /= nlen; ny1 /= nlen; nz2 /= nlen; }
         vv[i].nx = nx1; vv[i].ny = ny1; vv[i].nz = nz2;
+        vv[i].l = 0.45f + 0.55f * fmaxf(0.0f, nx1 * -0.35f + ny1 * 0.55f + nz2 * -0.75f);
         const float *uv = uv_piezas && uv_piezas[2*i] >= 0.0f ? uv_piezas + 2*i : (m->uv ? m->uv + 2*i : NULL);
         vv[i].u = uv ? uv[0] : 0; vv[i].v = uv ? uv[1] : 0;
         vv[i].col = m->rgba ? rgba(m->rgba[4*i], m->rgba[4*i+1], m->rgba[4*i+2], m->rgba[4*i+3]) : 0xFFFFFFFFu;
@@ -410,9 +428,10 @@ void p6m_view_render(const p6m_model *m, const p6m_view *view, uint32_t *px, int
                         int cu = (int)floorf(u * 16), cv = (int)floorf(vv_ * 16);
                         px[o] = rgba((cu & 1) ? 240 : 40, (cv & 1) ? 240 : 40, 180, 255);
                     } else {
-                        float nx = (a.nx + b.nx + c.nx) / 3, ny = (a.ny + b.ny + c.ny) / 3, nz = (a.nz + b.nz + c.nz) / 3;
-                        float nl = sqrtf(nx*nx + ny*ny + nz*nz); if (nl > 1e-9f) { nx /= nl; ny /= nl; nz /= nl; }
-                        float l = 0.45f + 0.55f * fmaxf(0.0f, nx * -0.35f + ny * 0.55f + nz * -0.75f);
+                        /* Gouraud: luz interpolada de las normales por vertice (antes era plana por
+                         * triangulo y en caras de ~240 vertices se veian los facetados). */
+                        float l = l0 * a.l + l1 * b.l + l2 * c.l;
+                        if (l < 0.0f) l = 0.0f; else if (l > 1.0f) l = 1.0f;
                         if (textured && mat && mat->tex >= 0) {
                             float u = (l0 * a.u / a.z + l1 * b.u / b.z + l2 * c.u / c.z) / (l0 / a.z + l1 / b.z + l2 / c.z);
                             float vv_ = (l0 * a.v / a.z + l1 * b.v / b.z + l2 * c.v / c.z) / (l0 / a.z + l1 / b.z + l2 / c.z);
