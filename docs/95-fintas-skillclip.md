@@ -288,3 +288,7 @@ prueba en dispositivo Android (el overlay solo se dibuja con debug activo).
   `touch`, sigue el `flick_roll` normal hasta el segundo toque. Con `PES6_SKILL_DEBUG=1` se
   registra `[skill] sole f=... grip=... extrap=... ahead=... ox/oz=... ball=... foot=...`.
 - `bash tools/fintas_skill_test.sh` PASS (manifiestos sin cambios). Pendiente nueva alfa.
+- Segunda salvaguarda (misma sesion): `flick_sole` no fija agarre hasta que la bota esta a
+  <= DT_HIT_REACH+4 cm del balon (si esta lejos, espera sin moverlo; evita pegar el balon a
+  distancia y que el lanzamiento salga de pierna/espalda); log `[skill] sole ... espera` y
+  `[skill] launch_dt ball/root/target/dist` con `PES6_SKILL_DEBUG=1`.

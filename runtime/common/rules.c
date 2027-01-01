@@ -1735,7 +1735,16 @@ static int flick_sole(uint32_t ball, float frame) {
     g_flick.sole_frame = frame; g_flick.sole_ok = 1;
     const float x = psp_read_f32(ball + 0x10u), z = psp_read_f32(ball + 0x18u);
     if (g_flick.grip < 0) {
-        g_flick.grip = hypotf(a[1][0] - x, a[1][2] - z) < hypotf(a[0][0] - x, a[0][2] - z);
+        const float g0 = flick_boot_gap(a[0], 0), g1 = flick_boot_gap(a[1], 1);
+        const float gap = fminf(g0, g1);
+        if (gap > DT_HIT_REACH + 0.04f * unit) {   /* esperar a que la bota llegue al balon; no pegar desde lejos */
+            if (g_skill_debug)
+                fprintf(stderr, "[skill] sole f=%.0f espera gap=%.3f m ball=%.3f,%.3f footR=%.3f,%.3f footL=%.3f,%.3f\n",
+                        frame, gap / unit, x / unit, z / unit, a[0][0] / unit, a[0][2] / unit,
+                        a[1][0] / unit, a[1][2] / unit);
+            return 1;
+        }
+        g_flick.grip = g1 < g0;
         g_flick.ox = x - a[g_flick.grip][0]; g_flick.oz = z - a[g_flick.grip][2];
         g_flick.reach = -INFINITY;
     }
@@ -2206,6 +2215,12 @@ static void flick_dt_touch(uint32_t ch) {
     const int frames = n1 + (int)((g_move->blend - g_move->touch) / g_flick.ritmo + 0.5f);
     fprintf(stderr, "[flick] croqueta cm %d tec %d sprint %d factor %.3f angle %.1f frames %d (%d)\n",
             cm, tec, sprint, factor, theta, frames, n1);
+    if (g_skill_debug) {
+        const float bx = psp_read_f32(ball + 0x10u), bz = psp_read_f32(ball + 0x18u);
+        fprintf(stderr, "[skill] launch_dt ball=%.3f,%.3f root=%.3f,%.3f target=%.3f,%.3f dist=%.3f m\n",
+                bx / unit, bz / unit, g_flick.tx / unit, g_flick.tz / unit, tx / unit, tz / unit,
+                hypotf(tx - bx, tz - bz) / unit);
+    }
     flick_send(ball, tx, tz, theta, frames, 0.0f);
     /* loose after the hit: the rival can take it (docs/87 rule 4); as after the other croquetas' hit, the few
      * steps in which it leaves his own boots are guarded, or his leg sends it back */
