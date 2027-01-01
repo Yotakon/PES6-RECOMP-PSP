@@ -1343,16 +1343,21 @@ El runtime lee todos los `.p6pak` de `assets/stadiums/` (p. ej. `stadium_00.p6pa
   sobre la piel de la cabeza para tomar la UV de la foto del atlas; asi muestra los ojos y la
   boca pintados en vez de dejarlos sin ojos, sin flags ni texturas externas. El pelo con
   `P6M_MATF_HAIR_P6M1` se dibuja en dos pasadas como en `ge.c` (`0xE0` solido con Z y `0x04`
-  mezclado sin escribir Z); la pasada mezclada lleva un 3 % de sesgo de profundidad porque los
-  mechones del nacimiento del pelo quedan 1-2 unidades dentro de la piel y la frente los tapaba
-  (huecos en la linea del pelo; Rooney 160 se veia mal a 900/1800 px). Probado con
-  `160.p6m` a 1800x1800: linea del pelo continua y sin huecos. Ademas el visor usa
-  interpolacion bilineal con el RGB ponderado por alfa (sin halo blanco de los texeles
-  transparentes de la paleta PS2) y luz Gouraud por vertice en vez de plana por triangulo;
-  a 1800 px la cara y el pelo ya no salen facetados ni a bloques de texel.
-- **Mismo sesgo en el juego (`ge.c`):** la pasada mezclada del pelo P6M1 suma `0.03*P[14]` a
-  `cz` (equivale a acercar el pelo un 3 % en profundidad sin mover x/y), tanto en el
-  rasterizador software como en el Vulkan; el resto de la profundidad sigue igual.
+  mezclado sin escribir Z). El visor usa interpolacion bilineal con el RGB ponderado por alfa
+  (sin halo blanco de los texeles transparentes de la paleta PS2) y luz Gouraud por vertice en
+  vez de plana por triangulo; a 1800 px la cara y el pelo ya no salen facetados ni a bloques.
+- **Sin sesgo de profundidad en el pelo (descartado):** se probo acercar la pasada mezclada un
+  3 % (`d <= zb*1.03` en el visor y `cz += 0.03*P[14]` en `ge.c`), pero tapaba una cuna de piel
+  en la parte alta de la frente de Rooney 160 que es frente real (la linea del pelo); se
+  revirtio en ambos. El pelo se queda con la prueba de profundidad normal.
+- **Mapa UV revisado (Rooney, 01/01/2027):** wireframe sobre las texturas reales: la cara mapea
+  la cabeza (tira roja) sobre la foto (ojos/nariz/boca en su sitio) y ojos/parpados/boca a las
+  plantillas de la textura del juego (recuadros abajo a la derecha); el pelo mapea las 4 tiras:
+  tira 3 (51 tri) al bloque grande izquierdo, tira 1 (147 tri) al bloque superior derecho, y
+  tiras 0 (46 tri) y 2 (34 tri) a la tira vertical derecha (tira 2 con v 0.99..1.97 por
+  repeticion). Todo cae sobre texeles opacos de pelo; el resto es alfa 0 de la paleta. El
+  bloque 1 de 114 v del `.bin` de cara es la malla base de baja densidad (sin gestos), no una
+  pieza de frente; ni el juego ni el script de Blender la usan.
 - **Ocultar el pelo de PSP en partido:** `hide_game_hair()` prueba primero `F.hair_id`
   (`obj+0x34`, el que ya funcionaba en Editar) y despues `pes6_kserv_hair(id)`; antes en
   partido solo usaba el segundo y, si devolvia 0 o un id que no coincidia con el modelo

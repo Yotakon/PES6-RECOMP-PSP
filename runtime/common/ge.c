@@ -2492,10 +2492,6 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
      * bordes y puntas se mezclan sin escribirla (escribiendola se ve el fondo a traves). El pelo
      * P6M con atest_ref propio (PES 2021, p. ej. 64) va en un solo pase con su umbral. */
     const int passes = !game && m->px && m->alpha && (!m->atest_ref || m->blend) ? 2 : 1;
-    /* La pasada mezclada del pelo PES 6 PC (pass 1) lleva un 3 % de sesgo de profundidad:
-     * los mechones del nacimiento del pelo quedan 1-2 unidades dentro de la piel y la frente
-     * los tapaba (huecos en la linea del pelo). Se suma 0.03*P[14] a cz, que equivale a
-     * acercar el pelo un 3 % en profundidad sin mover x/y. */
     for (int pass = 0; pass < passes; pass++) {
     if (passes == 2) {
         c->atest_ref = pass ? 0x04 : 0xE0;
@@ -2503,7 +2499,6 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
         c->blend_eq = 0; c->blend_a = 2; c->blend_b = 3;     /* alfa del texel / 1 - alfa */
         c->zwrite = pass ? 0 : zwrite_saved;
     }
-    const float sesgo_pelo = (passes == 2 && pass == 1 && !game && !m->atest_ref) ? 0.03f * S.proj[14] : 0.0f;
     /* Cada vértice se transforma una vez por llamada: en una malla cerrada lo comparten varios
      * triángulos (los cuerpos de PS2, unas tres esquinas por vértice). */
     static svert cache[MAX_VERTS];
@@ -2634,8 +2629,6 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
         }
     }
 #endif
-#define SESGO_PELO(V) do { if (sesgo_pelo != 0.0f) { svert *sv_ = &(V); sv_->cz += sesgo_pelo; \
-        if (sh.screen) sv_->z = sv_->cz * sv_->iw * f24(S.cmd[C_VPZSCALE]) + f24(S.cmd[C_VPZCENTER]); } } while (0)
     while (done < last) {
         uint32_t n = 0;
         for (; done < last && n + 3 <= MAX_VERTS; done++) {
@@ -2660,7 +2653,6 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
                     }
                     memcpy(vb + 8, m->wt + (size_t)i * 8, 8);
                     vertex_transform(&f, (const uint8_t *)vb, &sh, c->textured, &g_verts[n]);
-                    SESGO_PELO(g_verts[n]);
                     if (i < MAX_VERTS) { cache[i] = g_verts[n]; stamp[i] = gen; }
                     continue;
                 }
@@ -2673,7 +2665,6 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
                     raw.su = raw.sv = raw.tw = raw.th = 1.0f;
                     raw.ou = raw.ov = 0.0f;
                     vertex_transform(&f, (const uint8_t *)vb, &raw, c->textured, &g_verts[n]);
-                    SESGO_PELO(g_verts[n]);
                     if (i < MAX_VERTS) { cache[i] = g_verts[n]; stamp[i] = gen; }
                     continue;
                 }
@@ -2709,7 +2700,6 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
                 if (!game && m->ad_anim) { buf[3] = p[3]; buf[4] = p[4]; }
                 if (m->col) memcpy((uint8_t *)buf + 32, &m->col[i], 4);
                 vertex_transform(&f, (const uint8_t *)buf, &sh, c->textured, &g_verts[n]);
-                SESGO_PELO(g_verts[n]);
                 if (i < MAX_VERTS) { cache[i] = g_verts[n]; stamp[i] = gen; }
             }
         }
@@ -2732,7 +2722,6 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
 #endif
     }
     }                                               /* tramos */
-#undef SESGO_PELO
     }                                               /* pasadas */
     if (skinned) memcpy(S.bone, bones_saved, sizeof bones_saved);
     S.cmd[C_CULLENABLE] = cull;

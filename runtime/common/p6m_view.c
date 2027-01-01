@@ -416,11 +416,7 @@ void p6m_view_render(const p6m_model *m, const p6m_view *view, uint32_t *px, int
                     /* depth: menor d (distancia) es mas cerca */
                     float d = 1.0f / fmaxf(1e-5f, l0 / a.z + l1 / b.z + l2 / c.z);
                     size_t o = (size_t)y * w + x;
-                    /* La pasada mezclada del pelo PES 6 PC lleva un sesgo de profundidad del 3 %:
-                     * los mechones de la linea del pelo quedan ~1-2 unidades dentro de la piel y
-                     * sin el sesgo la piel los tapa (huecos en la frente). El resto sigue con Z:
-                     * la cara rellena de detras se descarta por los tres lados. */
-                    if (d >= zb[o] && !(p6m1 && pass == 1 && d <= zb[o] * 1.03f)) continue;
+                    if (d >= zb[o]) continue;
                     if (uvdbg) {
                         zb[o] = d;
                         float u = (l0 * a.u / a.z + l1 * b.u / b.z + l2 * c.u / c.z) / (l0 / a.z + l1 / b.z + l2 / c.z);
