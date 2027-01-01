@@ -122,3 +122,18 @@ prueba en dispositivo Android (el overlay solo se dibuja con debug activo).
 - Verificación: `bash tools/fintas_skill_test.sh` PASS en host; el workflow de fintas añade
   comprobación de sintaxis de `skillclip_debug.c` con y sin GE. Compilación de escritorio/
   Android y prueba en dispositivo: pendientes de CI/APK.
+
+## 7. Fase 1: auditoría reproducible (01/01/2027)
+
+- `python3 tools/fintas_skill.py audit` con los clips privados en
+  `/storage/emulated/0/PES6Recomp/assets/animations/feints` y
+  `body0996.p6m` reproduce la tabla de §4; `bake` a un directorio temporal genera los 14
+  manifiestos byte a byte idénticos a `tools/data/fintas_skill/*.json`.
+- `validate --thresholds`: golden sin `REJECT` (`arcoiris` WARN 0,076 m, `arcoiris_parado`
+  WARN 0,099 m, `arcoiris_flick` WARN 0,093 m); `OK` solo `doble_toque_parado` (0,045 m,
+  slip XZ 0,133→0,011 m); `REJECT` en `arcoiris_atras`, `doble_toque`, `tunel_*`,
+  `control_*` y `sombrero_recibido`.
+- Hallazgo de auditoría: `analyze_clip()` fija `exitVelocityError = 0.02` si hay un
+  `exit_touch` con velocidad de pie > 0,1 m/s (no compara impulso contra velocidad real);
+  `newFootSlipXZ/Y` es la proyección determinista `baseline * 0.08`, no una medición del
+  runtime. Corregir en el baker antes de usar ambas métricas como criterio de calibración.
