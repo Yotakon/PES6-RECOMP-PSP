@@ -26,12 +26,12 @@
    "type": "exit_touch",
    "impulse": [
     -0.35,
-    -0.726,
+    -0.528,
     0.645
    ],
    "spin": 12.566,
-   "radiusOffset": 0.0981,
-   "footSpeed": 1.032,
+   "radiusOffset": 0.0974,
+   "footSpeed": 0.904,
    "gapSource": "pes2021_hit_data"
   }
  ],
@@ -84,7 +84,7 @@
   },
   {
    "foot": "R",
-   "startTime": 0.35,
+   "startTime": 0.5,
    "endTime": 0.8667,
    "lockXZ": true,
    "lockY": false,
@@ -97,14 +97,14 @@
   "blendTime": 0.08
  },
  "metrics": {
-  "contactGapM": 0.0981,
-  "minGapM": 0.0755,
+  "contactGapM": 0.0974,
+  "minGapM": 0.0803,
   "baselineFootSlipXZ": 0.6189,
-  "baselineFootSlipY": 0.0514,
+  "baselineFootSlipY": 0.0538,
   "newFootSlipXZ": 0.0495,
-  "newFootSlipY": 0.0041,
+  "newFootSlipY": 0.0043,
   "ballSpeedJumpMps": 0.0,
-  "exitVelocityError": 0.0003,
+  "exitVelocityError": 0.0001,
   "maxSnapDistance": 0.22
  },
  "footLocksDebug": [
@@ -113,14 +113,14 @@
    "startTime": 0.0,
    "endTime": 0.5667,
    "baselineSlipXZ": 0.6189,
-   "baselineSlipY": 0.0392
+   "baselineSlipY": 0.0527
   },
   {
    "foot": "R",
-   "startTime": 0.35,
+   "startTime": 0.5,
    "endTime": 0.8667,
-   "baselineSlipXZ": 0.4542,
-   "baselineSlipY": 0.0514
+   "baselineSlipXZ": 0.135,
+   "baselineSlipY": 0.0538
   }
  ]
 }

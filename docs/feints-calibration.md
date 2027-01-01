@@ -15,6 +15,7 @@ Referencias: `docs/87-fintas-pes2021.md` (reglas PES 2021 y errores ya cometidos
    ```sh
    python3 tools/fintas_skill.py bake --out build/fintaskill/manifests --report build/fintaskill
    python3 tools/fintas_skill.py validate build/fintaskill/manifests/<id>.json --thresholds
+   python3 tools/ps2/mot_root_fix.py report --feints <dir> --body <body.p6m> --out build/rootfix
    ```
 3. Copia el manifiesto al runtime (solo si se quiere activar en juego):
    ```sh

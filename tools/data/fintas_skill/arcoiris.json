@@ -26,12 +26,12 @@
    "type": "feint_touch",
    "impulse": [
     -0.008,
-    3.512,
+    3.631,
     3.885
    ],
    "spin": 12.566,
-   "radiusOffset": -0.0127,
-   "footSpeed": 5.237,
+   "radiusOffset": 0.0046,
+   "footSpeed": 5.317,
    "gapSource": "pes2021_hit_data"
   },
   {
@@ -42,19 +42,19 @@
    "type": "exit_touch",
    "impulse": [
     -0.998,
-    -3.703,
+    -4.247,
     4.875
    ],
    "spin": 12.566,
-   "radiusOffset": 0.4829,
-   "footSpeed": 6.203,
+   "radiusOffset": 0.0951,
+   "footSpeed": 6.542,
    "gapSource": "pes2021_hit_data"
   }
  ],
  "ballConstraint": {
   "blendIn": 0.08,
   "blendOut": 0.12,
-  "maxSnapDistance": 0.54,
+  "maxSnapDistance": 0.22,
   "positionalWeightCurve": [
    [
     0.0,
@@ -93,7 +93,7 @@
   {
    "foot": "L",
    "startTime": 0.1667,
-   "endTime": 0.3667,
+   "endTime": 0.3333,
    "lockXZ": true,
    "lockY": false,
    "maxAllowedSlip": 0.03
@@ -101,7 +101,7 @@
   {
    "foot": "R",
    "startTime": 0.0,
-   "endTime": 0.1667,
+   "endTime": 0.15,
    "lockXZ": true,
    "lockY": false,
    "maxAllowedSlip": 0.03
@@ -113,30 +113,30 @@
   "blendTime": 0.08
  },
  "metrics": {
-  "contactGapM": 0.4829,
-  "minGapM": -0.0927,
-  "baselineFootSlipXZ": 0.1704,
-  "baselineFootSlipY": 0.053,
-  "newFootSlipXZ": 0.0136,
-  "newFootSlipY": 0.0042,
+  "contactGapM": 0.0951,
+  "minGapM": -0.0963,
+  "baselineFootSlipXZ": 0.1249,
+  "baselineFootSlipY": 0.0331,
+  "newFootSlipXZ": 0.01,
+  "newFootSlipY": 0.0026,
   "ballSpeedJumpMps": 1.844,
   "exitVelocityError": 0.0,
-  "maxSnapDistance": 0.54
+  "maxSnapDistance": 0.22
  },
  "footLocksDebug": [
   {
    "foot": "L",
    "startTime": 0.1667,
-   "endTime": 0.3667,
-   "baselineSlipXZ": 0.1704,
-   "baselineSlipY": 0.0517
+   "endTime": 0.3333,
+   "baselineSlipXZ": 0.1249,
+   "baselineSlipY": 0.0185
   },
   {
    "foot": "R",
    "startTime": 0.0,
-   "endTime": 0.1667,
-   "baselineSlipXZ": 0.1069,
-   "baselineSlipY": 0.053
+   "endTime": 0.15,
+   "baselineSlipXZ": 0.0889,
+   "baselineSlipY": 0.0331
   }
  ]
 }

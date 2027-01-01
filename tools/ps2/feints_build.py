@@ -15,12 +15,17 @@ Convenciones exactas (docs/95 §21, formulas de PES2021.exe con Ghidra):
   - .mot: raiz con reflexion Y en el cuaternion y Y de posicion negada; hijos sin reflexion;
     la raiz horizontal NO va en .mot (va en .mot.root); la vertical y el balanceo de cadera si.
   - Las claves se guardan a 30 Hz (el .mot nativo de PES 6 son 30 claves/s).
-  - Todas las fintas se anclan al suelo: en cada cuadro se desplaza la raiz para que
-    el min_y de la malla de las botas quede en floor_y (sin salto artificial); el
-    .hit compensa en vertical la bajada para mantener la elevacion del balon en el toque.
+  - Pista raiz: tools/ps2/mot_root_fix.py calcula un offset vertical uniforme por clip
+    (Y_final(t)=Y_new(t)+y_ref_target-y_ref_new, con y_ref_new = punto mas bajo de las
+    botas en cuadros de apoyo y y_ref_target = floor_y del P6M) y trata X/Z por modo
+    explicito en tools/data/fintas_root_modes.json (locked_zero para las fintas, porque
+    el desplazamiento horizontal lo manda .root/capsula). Conserva caidas, barridas y
+    lanzamientos; el .hit compensa en vertical el offset para mantener la altura del
+    balon en el toque. Se escribe rootfix_report.{json,csv} con la validacion por clip.
 
 Uso:
   feints_build.py --dt13 DIR_DT13 --skl body.skl --body body0996.p6m --out DIR
+                  [--root-modes tools/data/fintas_root_modes.json]
 Donde DIR_DT13 es la extraccion de dt13_all.cpk (common/anime/FoxAnim/Body y
 common/anime/Mbinfo/json/anim_infos.json).
 """
@@ -45,6 +50,7 @@ import p6m_lib as P6M  # noqa: E402
 import bodies_p6m_pes2021 as B  # noqa: E402
 import pes2021_gani as G  # noqa: E402
 import fintas_skill as FS  # noqa: E402
+import mot_root_fix as RF  # noqa: E402
 
 S0 = 419.515453
 ROOT_PER_M = 419.515453
@@ -293,7 +299,7 @@ class MotWriter:
         open(path, "wb").write(bytes(out) + bytes(block))
 
 
-def build_one(rt, mid, outdir, anim_infos):
+def build_one(rt, mid, outdir, anim_infos, root_modes=None):
     src, pitch, trap_h = MOVES[mid]
     clip = rt.load_clip(src)
     info = anim_infos[src]
@@ -311,17 +317,9 @@ def build_one(rt, mid, outdir, anim_infos):
             prev_q[j] = qs[j]
         keys.append((f, rpos, qs))
         m6_frames.append(M6)
-    # Anclaje al suelo (regla del usuario): el punto mas bajo de la malla de las botas
-    # queda a ras del cesped (floor_y del P6M en reposo); se baja/sube solo la raiz.
-    drops = []
-    for i, (f, rpos, qs) in enumerate(keys):
-        glob = fk_positions(rt, qs, rpos)
-        min_y = min(p[1] for foot in ("R", "L")
-                    for p in FS.pose_foot_mesh(rt.foot_mesh, foot, glob))
-        delta = rt.floor_y - min_y
-        rp = [rpos[0], rpos[1] + delta, rpos[2]]
-        keys[i] = (f, rp, qs)
-        drops.append(-delta)
+    # Pista raiz bake-time: offset vertical uniforme por clip + modo X/Z explicito.
+    cfg = RF.clip_config(root_modes or RF.load_metadata(), mid)
+    keys, root_fix = RF.apply_root_fix(keys, rt.rig, rt.foot_mesh, cfg, clip_id=mid)
     MotWriter.write(os.path.join(outdir, mid + ".mot"), keys)
     # .root: raiz horizontal verdadera (x lateral, z avance) a 30 Hz
     rows = []
@@ -382,9 +380,9 @@ def build_one(rt, mid, outdir, anim_infos):
             D21 = P[sa] @ np.linalg.inv(rt.rest_ask[sa])
             off = np.array([h["hit_offset_x"], h["hit_offset_y"], h["hit_offset_z"]], float) / 100.0
             woff = D21[:3, :3] @ rt.BT[bone] @ off
-            # el anclaje al suelo baja (o sube) la raiz; el balon conserva su altura
-            # elevada en el toque/launch (se compensa en vertical, no en horizontal).
-            drop_m = drops[f30] * FS.MODEL_SCALE / FS.FIELD_PER_M
+            # el offset uniforme de raiz sube o baja el hueso; el balon conserva su
+            # altura elevada en el toque/launch (se compensa en vertical, no en X/Z).
+            drop_m = -root_fix["deltaY"] * FS.MODEL_SCALE / FS.FIELD_PER_M
             woff = woff + np.array([0.0, drop_m, 0.0])
             Ranim = m6_frames[f30][bone]
             o = Ranim.T @ Mf @ woff
@@ -399,7 +397,14 @@ def build_one(rt, mid, outdir, anim_infos):
     rest_x = (b[0] - a[0]) * 100.0
     rest_z = (b[2] - a[2]) * 100.0
     return {"last": frames * 2, "rest_x": rest_x, "rest_z": rest_z,
-            "blend": blend * 2, "frames": frames}
+            "blend": blend * 2, "frames": frames,
+            "rootFix": {"xzMode": root_fix["xzMode"], "deltaY": root_fix["deltaY"],
+                        "deltaYM": root_fix["deltaYM"], "yRefNewM": root_fix["yRefNewM"],
+                        "contactFrames": len(root_fix["contactFrames"]),
+                        "contactMinGapM": root_fix["contactMinGapM"],
+                        "contactMaxGapM": root_fix["contactMaxGapM"],
+                        "outlierCount": root_fix["outlierCount"],
+                        "verdict": root_fix["verdict"]}}, root_fix
 
 
 def main():
@@ -409,20 +414,31 @@ def main():
     ap.add_argument("--body", required=True, help="P6M plantilla (PES 6 PC, body0996.p6m)")
     ap.add_argument("--out", required=True, help="directorio de salida")
     ap.add_argument("--only", action="append", default=[])
+    ap.add_argument("--root-modes", default=RF.DEFAULT_MODES_PATH,
+                    help="metadatos de modos de pista raiz por clip/ID")
+    ap.add_argument("--root-report", default=None,
+                    help="directorio del reporte rootfix (def: --out)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     ai = json.load(open(os.path.join(a.dt13, "common", "anime", "Mbinfo", "json", "anim_infos.json")))["animations"]
     anim_infos = {v["file_name"]: v for v in ai.values() if v.get("file_name")}
     rt = Retarget(a.dt13, a.body, a.skl)
+    root_modes = RF.load_metadata(a.root_modes)
     metas = {}
+    root_reports = []
     for mid in MOVES:
         if a.only and mid not in a.only:
             continue
-        metas[mid] = build_one(rt, mid, a.out, anim_infos)
-        print("OK %-24s last=%3d rest_x=%8.2f rest_z=%8.2f" %
-              (mid, metas[mid]["last"], metas[mid]["rest_x"], metas[mid]["rest_z"]))
+        metas[mid], rep = build_one(rt, mid, a.out, anim_infos, root_modes)
+        root_reports.append(rep)
+        print("OK %-24s last=%3d rest_x=%8.2f rest_z=%8.2f  raiz: xz=%s dY=%+.4f m contactos=%d outliers=%d [%s]" %
+              (mid, metas[mid]["last"], metas[mid]["rest_x"], metas[mid]["rest_z"],
+               rep["xzMode"], rep["deltaYM"], len(rep["contactFrames"]),
+               rep["outlierCount"], rep["verdict"]))
     json.dump(metas, open(os.path.join(a.out, "metas.json"), "w"), indent=1, sort_keys=True)
-    return 0
+    if root_reports:
+        RF.write_reports(a.root_report or a.out, root_reports)
+    return 1 if any(r["verdict"] == "REJECT" for r in root_reports) else 0
 
 
 if __name__ == "__main__":

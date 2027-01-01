@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "description": "Modos de pista raiz por clip/ID para tools/ps2/mot_root_fix.py; los 14 .mot de fintas usan locked_zero en X/Z porque el desplazamiento horizontal lo manda la capsula/.root en runtime/common/rules.c",
+  "defaults": {
+    "xzMode": "auto_delta",
+    "yRefTarget": "rest_floor",
+    "referenceStat": "min",
+    "contactBandM": 0.055,
+    "outlierThresholdM": 0.03,
+    "fallbackStat": "frame0",
+    "fallbackPercentile": 5.0,
+    "xzRefFrame": 0
+  },
+  "clips": {
+    "arcoiris": {"xzMode": "locked_zero"},
+    "doble_toque": {"xzMode": "locked_zero"},
+    "doble_toque_basico": {"xzMode": "locked_zero"},
+    "doble_toque_parado": {"xzMode": "locked_zero"},
+    "doble_toque_salto": {"xzMode": "locked_zero"},
+    "doble_toque_salto_trote": {"xzMode": "locked_zero"},
+    "arcoiris_parado": {"xzMode": "locked_zero"},
+    "arcoiris_flick": {"xzMode": "locked_zero"},
+    "arcoiris_atras": {"xzMode": "locked_zero"},
+    "tunel_parado": {"xzMode": "locked_zero"},
+    "tunel_trote": {"xzMode": "locked_zero"},
+    "control_pie": {"xzMode": "locked_zero"},
+    "control_rodilla": {"xzMode": "locked_zero"},
+    "sombrero_recibido": {"xzMode": "locked_zero"}
+  }
+}

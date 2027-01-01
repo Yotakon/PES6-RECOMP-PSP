@@ -458,3 +458,36 @@ y `dt18_all.cpk` (constant_match.bin), extraidos en carpeta temporal con `tools/
   y `skillclips/` sustituidos en el dispositivo.
 - Pendiente: confirmar en dispositivo con nueva alfa que desaparece el flotado y que el balon
   conserva la elevacion del toque/launch.
+
+
+## 24. Correccion bake-time de la pista raiz (01/01/2027)
+
+- El anclaje por cuadro de §23 bajaba la raiz en cada fotograma y colapsaba el clip
+  (arcoiris quedo en Y 248..441, sentado/arrastrado). Se sustituye por un **offset
+  vertical uniforme por clip** en `tools/ps2/mot_root_fix.py`:
+  `Y_final(t) = Y_new(t) + (y_ref_target - y_ref_new)`. `y_ref_new` es el punto mas bajo
+  de la malla real de las botas R/L (`t1_12`/`t1_13` del P6M) en los cuadros de apoyo
+  (`min_y <= min + 0.055 m`, misma banda que `stance_windows`); `y_ref_target` es
+  `floor_y` del P6M en reposo. Conserva caidas, barridas y lanzamientos; no se copia la
+  raiz de los `.mot` antiguos. Sin malla de botas: fallback a `frame0` o percentil sobre
+  la Y de raiz y a la raiz en reposo del esqueleto como objetivo.
+- X/Z separado de Y con modos por clip/ID en `tools/data/fintas_root_modes.json`:
+  `auto_delta` (offset horizontal constante hasta la raiz en reposo del esqueleto o
+  `xzTarget`, conservando el desplazamiento interno), `locked_zero` (X=Z=0 en todas las
+  claves) y `legacy_ref` (offset constante hasta `legacyRef` explicito). Las 14 fintas
+  usan `locked_zero`: el desplazamiento horizontal lo manda `.root`/capsula en
+  `runtime/common/rules.c` (`flick_root`/`flick_travel`), evitando doble traslacion y
+  pista de hielo. `feints_build.py` escribe `rootfix_report.json`/`.csv` con delta Y,
+  contactos, distancia minima/maxima al suelo y outliers (umbral 0.03 m); el reporte
+  independiente es `python3 tools/ps2/mot_root_fix.py report --feints DIR --body P6M`.
+- Resultado en las 14 fintas: delta Y uniforme +0.0246..+0.0693 m (todas suben al estar
+  los pies bajo `floor_y`); raices finales en el espacio elevado (arcoiris Y 383..487,
+  arcoiris_flick 370..535), `contactMinGapM=0`, `contactMaxGapM` 0.027..0.055 m; solo
+  `control_rodilla` queda OK sin outliers y el resto WARN por apoyo flotante >3 cm en
+  algun cuadro de la banda. `.hit` compensa el offset uniforme (`-deltaY * MODEL_SCALE /
+  FIELD_PER_M`) para mantener la altura del balon. Manifiestos re-horneados: contactGapM
+  arcoiris 0.095 m (antes 0.483), arcoiris_parado 0.031, arcoiris_flick 0.013, snap 0.22 m;
+  `control_rodilla` sigue REJECT; `bash tools/fintas_skill_test.sh` PASS (14/14).
+  Headless (`hl15`, arcoiris en carrera): Eto'o de pie durante la finta (790/794/802),
+  sin postura sentada; `hit_place` del toque conserva la altura. Dispositivo actualizado
+  con los 14 juegos y manifiestos; respaldo original intacto.
