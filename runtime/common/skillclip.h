@@ -65,15 +65,17 @@ int skillclip_load(skillclip_spec *out, const char *path);
 float skillclip_contact_weight(const skillclip_spec *s, float time, int *contact_idx);
 /* Peso de la curva posicional/rotacional en u=0..1. */
 float skillclip_curve(const skillclip_pt *pts, int n, float u);
-/* Limita el destino (tx,tz) a maxSnapDistance del balon actual (bx,bz) si hay peso de contacto.
- * Devuelve el peso aplicado; *steered = 1 si el destino se degrado a steering correctivo. */
+/* Limita el destino (tx,tz) a maxSnapDistance del balon actual (bx,bz) y escala la correccion
+ * por el peso de contacto 0->1->0 (fuera de ventana no toca el destino). Devuelve el peso;
+ * *steered = 1 si el destino se degrado a steering correctivo. */
 float skillclip_limit_target(const skillclip_spec *s, float time, float bx, float bz,
                              float *tx, float *tz, int *steered);
 /* Ritmo de reproduccion acotado a [minPlayRate,maxPlayRate]. */
 float skillclip_clamp_play_rate(const skillclip_spec *s, float desired);
 /* 1 si el pie esta en una ventana footLock en `time`; devuelve peso 0..1 de bloqueo. */
 float skillclip_footlock_weight(const skillclip_spec *s, float time, int foot, float *max_slip);
-/* Liberacion en exit_touch: escribe impulso (m/s) y spin transferidos, escalados por peso 0..1. */
+/* Liberacion al cruzar exit_touch (dentro de +/-blendOut): escribe impulso (m/s) y spin
+ * transferidos, escalados por peso 0..1; fuera de esa ventana devuelve 0. */
 void skillclip_release(const skillclip_spec *s, float time, float weight, float impulse_out[3], float *spin_out);
 /* El debug visual vive en skillclip_debug.h|.c, independiente de weather.c. */
 

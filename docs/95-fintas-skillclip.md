@@ -190,3 +190,24 @@ prueba en dispositivo Android (el overlay solo se dibuja con debug activo).
   `frames.csv` en el rehorneado privado y que los manifiestos re-horneados no cambian.
 - Los 14 manifiestos versionados no cambian con el nuevo reporte (solo se anaden salidas de
   diagnostico); `bash tools/fintas_skill_test.sh` PASS.
+
+## 11. Controlador híbrido: acoplamiento ponderado y release acotado (01/01/2027)
+
+- `skillclip_limit_target()` aplica el peso de contacto `0->1->0` (`blendIn`/`blendOut` y curva
+  posicional) escalando la correccion del destino; si el destino supera `maxSnapDistance` se
+  limita a esa distancia y se marca `steered=1` (steering correctivo), y fuera de la ventana
+  devuelve peso 0 sin tocar `tx/tz` (sin residual de snap). `flick_roll()` en `rules.c` usa ya
+  ese destino ponderado en el primer toque de la croqueta.
+- `skillclip_release()` solo entrega impulso/spin al cruzar `exit_touch` (ventana
+  `+/-blendOut`); en el toque coincide con el manifiesto y fuera devuelve 0 (antes devolvia el
+  impulso mas cercano en cualquier instante). En el juego real el toque final sigue usando las
+  formulas nativas de PES 2021 (`flick_last_touch`/`flick_dt_touch`/`flick_send`/`flick_spin`),
+  con el mismo giro de 2 vueltas/s que el manifiesto (`12.566 rad/s`); el release del manifiesto
+  se usa en el overlay de debug y en las pruebas.
+- Fases en runtime: aproximacion por el clip/raiz y `flick_roll` sin teletransportar el balon;
+  ventana de contacto con peso, `maxSnapDistance` y `footLock` (anclaje de raiz en
+  `feint_state_hook`); salida con `flick_blend_to(FLICK_RUN_MOTION, 8)` hacia la locomocion base
+  y `playRate` acotado en `flick_rate()` y `an+0x28` (`0.85-1.15`).
+- Pruebas anadidas en `tools/skillclip_test.c`: el borde de ventana escala el destino por el
+  peso, release exacto en `exit_touch` y release nulo fuera de su ventana. `bash
+  tools/fintas_skill_test.sh` PASS (14 manifiestos, 0 fallos; manifiestos sin cambios).

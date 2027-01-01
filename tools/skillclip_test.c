@@ -50,10 +50,20 @@ static int check_spec(const char *path) {
         if (!steered) { printf("FAIL %s destino lejano no marcado como steering\n", s.id); bad = 1; }
         if (d > s.ball.max_snap_distance + 1e-3f) { printf("FAIL %s snap %.3f > %.3f\n", s.id, d, s.ball.max_snap_distance); bad = 1; }
     }
-    /* destino cercano no se toca */
+    /* destino cercano no se toca en el pico (peso 1) */
     tx = 0.02f * unit; tz = 0.0f; steered = 0;
     skillclip_limit_target(&s, tc, 0.0f, 0.0f, &tx, &tz, &steered);
     if (fabsf(tx / unit - 0.02f) > 1e-4f) { printf("FAIL %s acerco un destino valido\n", s.id); bad = 1; }
+    /* en el borde de la ventana el acoplamiento se escala por el peso 0..1 */
+    if (s.ball.blend_in > 0.0f) {
+        tx = 10.0f * unit; tz = 0.0f; steered = 0;
+        float te = tc - s.ball.blend_in + 0.01f;
+        float we = skillclip_limit_target(&s, te, 0.0f, 0.0f, &tx, &tz, &steered);
+        float de = hypotf(tx, tz) / unit;
+        if (!(we > 0.0f) || de > s.ball.max_snap_distance * we + 1e-3f) {
+            printf("FAIL %s peso de borde %.3f no escala el destino (%.3f m)\n", s.id, we, de); bad = 1;
+        }
+    }
     /* 2b) sin residual de snap fuera de la ultima ventana: peso 0, destino intacto */
     float last_end = 0.0f;
     for (int i = 0; i < s.n_contacts; i++) {
@@ -120,6 +130,23 @@ static int check_spec(const char *path) {
             float m = sqrtf(imp[0] * imp[0] + imp[1] * imp[1] + imp[2] * imp[2]);
             if (m > max_imp * 1.001f + 1e-4f) { printf("FAIL %s impulso %.3f > %.3f\n", s.id, m, max_imp); bad = 1; }
             if (fabsf(sp) > max_spin + 1e-4f) { printf("FAIL %s spin %.3f > %.3f\n", s.id, fabsf(sp), max_spin); bad = 1; }
+        }
+    }
+    /* 5b) release solo al cruzar exit_touch: en el toque = impulso/spin del manifiesto; lejos = 0 */
+    for (int i = 0; i < s.n_contacts; i++) {
+        if (s.contacts[i].type != SKILL_TOUCH_EXIT) continue;
+        const skillclip_contact *c = &s.contacts[i];
+        float imp[3], sp = 0.0f;
+        skillclip_release(&s, c->time, 1.0f, imp, &sp);
+        for (int k = 0; k < 3; k++) {
+            if (fabsf(imp[k] - c->impulse[k]) > 1e-3f) {
+                printf("FAIL %s release en exit_touch difiere del manifiesto\n", s.id); bad = 1;
+            }
+        }
+        if (fabsf(sp - c->spin) > 1e-3f) { printf("FAIL %s spin en exit_touch difiere\n", s.id); bad = 1; }
+        skillclip_release(&s, c->time + s.ball.blend_out + 0.05f, 1.0f, imp, &sp);
+        if (imp[0] != 0.0f || imp[1] != 0.0f || imp[2] != 0.0f || sp != 0.0f) {
+            printf("FAIL %s release fuera de la ventana de exit_touch\n", s.id); bad = 1;
         }
     }
     /* 6) simulacion del acoplamiento hibrido por tick (3 playRate): sin NaN/Inf, cota de dp y dv,

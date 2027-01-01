@@ -286,10 +286,14 @@ float skillclip_limit_target(const skillclip_spec *s, float time, float bx, floa
     if (d > lim && d > 1e-6f) {
         /* no se teletransporta: el destino se acerca al balon como steering correctivo */
         float k = lim / d;
-        *tx = bx + dx * k;
-        *tz = bz + dz * k;
+        dx *= k;
+        dz *= k;
         if (steered) *steered = 1;
     }
+    /* acoplamiento ponderado 0->1->0: fuera del pico de la ventana la correccion se escala
+     * por el peso de la curva; en los bordes tiende a 0 (sin snap) */
+    *tx = bx + dx * w;
+    *tz = bz + dz * w;
     return w;
 }
 
@@ -339,6 +343,9 @@ void skillclip_release(const skillclip_spec *s, float time, float weight, float 
     }
     if (best < 0) return;
     const skillclip_contact *c = &s->contacts[best];
+    /* solo hay release al cruzar exit_touch: fuera de su ventana el impulso es 0 */
+    float win = s->ball.blend_out > 0.0f ? s->ball.blend_out : 0.15f;
+    if (bd > win) return;
     if (weight < 0.0f) weight = 0.0f;
     if (weight > 1.0f) weight = 1.0f;
     if (impulse_out) for (int k = 0; k < 3; k++) impulse_out[k] = c->impulse[k] * weight;

@@ -48,7 +48,9 @@ Referencias: `docs/87-fintas-pes2021.md` (reglas PES 2021 y errores ya cometidos
   `maxSnapDistance` en metros (el runtime limita el destino a esa distancia: si el desfase es
   mayor, degrada a steering correctivo y lo registra con `PES6_SKILL_DEBUG=1`);
   `positionalWeightCurve`/`rotationalWeightCurve` son listas `[u,peso]` (0..1) evaluadas con
-  suavizado; `preserveSpin` conserva el giro del toque.
+  suavizado; el peso `0->1->0` escala la correccion del destino (en el pico no cambia, en los
+  bordes tiende a 0) y `preserveSpin` conserva el giro del toque. El release de `exit_touch`
+  solo actua dentro de `+/-blendOut`.
 - **`footLocks`**: ventana `startTime`/`endTime` del pie de apoyo, `lockXZ`, `lockY` y
   `maxAllowedSlip`. El runtime ancla la posición de raíz durante la ventana con rampa de
   0,05 s; si el pie patina más de `maxAllowedSlip` en el reporte, amplía/desplaza la ventana
