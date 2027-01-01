@@ -1,7 +1,7 @@
 # PES6-RECOMP
 
 <p align="center">
-  <img src="docs/img/icon.png" alt="Icono de PES6-RECOMP" width="140">
+  <img src="assets/app_icon_res/mipmap-xxxhdpi/ic_launcher.png" alt="Icono de PES6-RECOMP" width="140">
 </p>
 
 Pro Evolution Soccer 6 (PSP) en Android, de forma nativa y sin emulador. El objetivo es mejorar la experiencia del PES 6 original: sin ligas ni parches añadidos, con el audio original y la cámara original.
