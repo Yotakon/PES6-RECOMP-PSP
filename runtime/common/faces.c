@@ -727,7 +727,11 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
             gh.v = m->hair->v; gh.nv = m->hair->nv; gh.idx = m->hair->idx; gh.nt = m->hair->nt;
             gh.morph = NULL; memset(gh.part, 0, sizeof gh.part);
             gh.px = hpx; gh.tex_hash = hpx == m->hair->tex_px ? m->hair->tex_hash : 0; gh.tw = hw; gh.th = hh;
-            gh.alpha = 1; gh.atest_ref = m->hair->atest_ref; gh.blend = m->hair->blend;
+            gh.alpha = 1;
+            /* El pelo de PES 6 PC se dibuja como el P6M1: dos pasadas (0xE0 solido con Z y 0x04
+             * mezclado sin Z). El pelo P6M de PES 2021 conserva su atest_ref/blend del material. */
+            if (m->hair->pc_pes6) { gh.atest_ref = 0; gh.blend = 1; }
+            else { gh.atest_ref = m->hair->atest_ref; gh.blend = m->hair->blend; }
             gh.line_layer = gh.ground_decal = gh.bilinear = gh.sky = gh.ad_anim = 0;
             gh.unlit = 0;                        /* pelo iluminado como la cara: coincide con el pelo pintado del atlas */
             gh.hair = NULL;

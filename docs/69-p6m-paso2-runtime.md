@@ -1312,3 +1312,16 @@ El runtime lee todos los `.p6pak` de `assets/stadiums/` (p. ej. `stadium_00.p6pa
   0; `g_face_done` se reinicia al empezar cada cabeza y se guarda en `ge_rec.c`. Las demás
   cabezas P6M (PES 2021 y packs) no entran en este camino y siguen con sus piezas y texturas
   embebidas. Documento actualizado en `docs/89-motor-3d.md`.
+
+### Pelo PES 6 PC como P6M1 y fusion cara+pelo con map.txt (01/01/2027)
+
+- **Pelo:** `fill_pieza_pack` marca `pc_pes6` tambien en la pieza `pelo`; `faces.c` le fuerza
+  `atest_ref=0` y `blend=1`, y `ge.c` vuelve a dos pasadas (`0xE0` solido con Z y `0x04`
+  mezclado sin Z) para pelo P6M1/PES 6 PC, dejando en un pase el pelo P6M con `atest_ref`
+  propio (PES 2021). El conversor de la app convierte tambien el pelo suelto como material
+  `pelo` (`0x9002`, `blend=1`) para que tenga el mismo trato.
+- **Fusion por mapas:** `assetconv.c` empareja el `map.txt` de caras con el de pelo hermano
+  (`faces/map.txt` + `hair/map.txt`) o con el subdirectorio `hair` de la carpeta de entrada
+  (tambien si se elige directamente `faces` o una raiz con `map.txt` y `hair/map.txt`), sin
+  distinguir mayusculas/minusculas, y emite un unico `<id>.p6m` por jugador con `cara`+`pelo`.
+  El pelo que falta o no se lee no descarta la cara (`solo cara (pelo no leido)`).

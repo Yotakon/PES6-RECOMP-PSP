@@ -322,9 +322,9 @@ static int add_piece(p6m_model *M, const pcmodel *m, const char *mat_name, uint3
     return 1;
 }
 
-/* <stem>.p6m: la cara sola (hair == NULL) o la cabeza completa, con materiales "cara" y "pelo"
- * (la misma estructura que tools/cara/pc_face.py --pelo). */
-static int write_p6m(const char *stem, const pcmodel *m, const pcmodel *hair) {
+/* <stem>.p6m: la cara sola (hair == NULL y !is_hair), el pelo solo (is_hair) o la cabeza completa,
+ * con materiales "cara" y "pelo" (la misma estructura que tools/cara/pc_face.py --pelo). */
+static int write_p6m(const char *stem, const pcmodel *m, const pcmodel *hair, int is_hair) {
     p6m_model M;
     p6m_model_init(&M);
     const size_t nv = (size_t)m->nv + (hair ? hair->nv : 0), nt = (size_t)m->nt + (hair ? hair->nt : 0);
@@ -336,8 +336,10 @@ static int write_p6m(const char *stem, const pcmodel *m, const pcmodel *hair) {
     M.weights = calloc(nv, 4);
     M.idx = malloc(nt * 3 * sizeof(uint32_t));
     M.sec = calloc(2, sizeof(p6m_section));
+    const char *mname = hair || is_hair ? (is_hair ? "pelo" : "cara") : "default";
+    const uint32_t mnode = hair || is_hair ? (is_hair ? 0x9002 : 0x9001) : 8;
     if (!M.pos || !M.nrm || !M.uv || !M.rgba || !M.joints || !M.weights || !M.idx || !M.sec ||
-        !add_piece(&M, m, hair ? "cara" : "default", hair ? 0x9001 : 8) ||
+        !add_piece(&M, m, mname, mnode) ||
         (hair && !add_piece(&M, hair, "pelo", 0x9002))) {
         p6m_model_free(&M); return 0;
     }
@@ -419,7 +421,7 @@ static void fix_map(const char *dir) {
     else remove(tmp);
 }
 
-static int convert_dir(const char *dir, int depth, int *failed) {
+static int convert_dir(const char *dir, int depth, int *failed, int is_hair) {
     DIR *d = opendir(dir);
     if (!d) return 0;
     int done = 0;
@@ -430,13 +432,13 @@ static int convert_dir(const char *dir, int depth, int *failed) {
         snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
         const size_t n = strlen(e->d_name);
         if (n <= 4 || strcasecmp(e->d_name + n - 4, ".bin")) {
-            if (depth < 2) done += convert_dir(path, depth + 1, failed);   /* subcarpetas de Kitserver */
+            if (depth < 2) done += convert_dir(path, depth + 1, failed, is_hair);   /* subcarpetas de Kitserver */
             continue;
         }
         pcmodel m;
         if (!pc_load(path, &m)) { (*failed)++; fprintf(stderr, "[pcface] %s: no es un .bin de PC\n", path); continue; }
         path[strlen(path) - 4] = 0;
-        if (write_p6m(path, &m, NULL)) {
+        if (write_p6m(path, &m, NULL, is_hair)) {
             done++;
             fprintf(stderr, "[pcface] %s: %u vertices, %u triangulos%s\n", path, m.nv, m.nt, m.morph ? ", con gestos" : "");
         } else {
@@ -456,7 +458,7 @@ int pes6_pcface_convert(const char *mods, int *failed) {
     static const char *const SUB[2] = { "faces", "hair" };
     for (int s = 0; s < 2; s++) {
         snprintf(dir, sizeof dir, "%s/%s", mods, SUB[s]);
-        done += convert_dir(dir, 0, &bad);
+        done += convert_dir(dir, 0, &bad, s == 1);
     }
     DIR *top = opendir(mods);
     if (top) {
@@ -465,7 +467,7 @@ int pes6_pcface_convert(const char *mods, int *failed) {
             if (e->d_name[0] == '.' || !strcmp(e->d_name, "faces") || !strcmp(e->d_name, "hair")) continue;
             for (int s = 0; s < 2; s++) {
                 snprintf(dir, sizeof dir, "%s/%s/%s", mods, e->d_name, SUB[s]);
-                done += convert_dir(dir, 0, &bad);
+                done += convert_dir(dir, 0, &bad, s == 1);
             }
         }
         closedir(top);
@@ -474,10 +476,21 @@ int pes6_pcface_convert(const char *mods, int *failed) {
     return done;
 }
 
+static int ruta_en_hair(const char *p) {
+    while (p && *p) {
+        const char *s = p;
+        while (*p && *p != '/' && *p != '\\') p++;
+        const size_t n = (size_t)(p - s);
+        if (n == 4 && !strncasecmp(s, "hair", 4)) return 1;
+        while (*p == '/' || *p == '\\') p++;
+    }
+    return 0;
+}
+
 int pes6_pcface_convert_bin(const char *in_bin, const char *out_stem) {
     pcmodel m;
     if (!pc_load(in_bin, &m)) return -1;
-    const int ok = write_p6m(out_stem, &m, NULL);
+    const int ok = write_p6m(out_stem, &m, NULL, ruta_en_hair(in_bin));
     if (ok) fprintf(stderr, "[pcface] %s -> %s.p6m\n", in_bin, out_stem);
     pc_free(&m);
     return ok ? 1 : -1;
@@ -492,7 +505,7 @@ int pes6_pcface_convert_head(const char *face_bin, const char *hair_bin, const c
         fprintf(stderr, "[pcface] pelo no leido: %s\n", hair_bin);
         hair_bin = NULL; bad_hair = 1;
     }
-    const int ok = write_p6m(out_stem, &face, hair_bin ? &hair : NULL);
+    const int ok = write_p6m(out_stem, &face, hair_bin ? &hair : NULL, 0);
     if (ok) fprintf(stderr, "[pcface] %s + %s -> %s.p6m\n", face_bin, hair_bin ? hair_bin : "(sin pelo)", out_stem);
     pc_free(&face);
     if (hair_bin) pc_free(&hair);

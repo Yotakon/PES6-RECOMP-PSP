@@ -260,7 +260,25 @@ static void heads_from_map(pes6_conv_job *j, struct dirs *c, const char *dir, in
     fclose(f);
 }
 
-/* Cada .../faces/map.txt de la entrada se une con el .../hair/map.txt hermano. */
+static int subdir_hair(const char *parent, char *out, size_t cap) {
+    DIR *d = opendir(parent);
+    if (!d) return 0;
+    int ok = 0;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL) {
+        if (!strcasecmp(e->d_name, "hair")) {
+            snprintf(out, cap, "%s/%.200s", parent, e->d_name);
+            ok = 1;
+            break;
+        }
+    }
+    closedir(d);
+    return ok;
+}
+
+/* Cada .../faces/map.txt de la entrada se une con el .../hair/map.txt hermano (o con el subdirectorio
+ * hair de la propia carpeta de entrada). Las caras y los pelos se convierten en un unico P6M
+ * <id>.p6m por jugador. */
 static void heads_scan(pes6_conv_job *j) {
     struct dirs *c = calloc(1, sizeof *c);
     if (!c) return;
@@ -269,19 +287,23 @@ static void heads_scan(pes6_conv_job *j) {
         snprintf(dir, sizeof dir, "%s/%s", j->in, j->maps[m]);
         *strrchr(dir, '/') = 0;                          /* la carpeta del map.txt */
         char *base = strrchr(dir, '/');
-        if (!base || strcasecmp(base + 1, "faces")) continue;
+        const char *name = base ? base + 1 : dir;
+        /* faces/map.txt dentro de GDB o map.txt en la carpeta elegida; no los de hair/boots */
+        if (strcasecmp(name, "faces") && strcasecmp(name, "face") && strcmp(dir, j->in)) continue;
         heads_from_map(j, c, dir, 0);
-        *base = 0;
-        DIR *d = opendir(dir);                           /* "hair" con cualquier mayuscula */
-        if (!d) continue;
-        struct dirent *e;
-        while ((e = readdir(d)) != NULL) {
-            if (strcasecmp(e->d_name, "hair")) continue;
-            char hdir[1500];
-            snprintf(hdir, sizeof hdir, "%s/%.200s", dir, e->d_name);
-            heads_from_map(j, c, hdir, 1);
+        char hchild[1500], hparent[1500], parent[1500];
+        const int has_child = subdir_hair(dir, hchild, sizeof hchild);
+        int has_parent = 0;
+        snprintf(parent, sizeof parent, "%s", dir);
+        char *slash = strrchr(parent, '/');
+        if (slash) {
+            *slash = 0;
+            const char *pb = strrchr(parent, '/');
+            if (strcasecmp(pb ? pb + 1 : parent, "hair"))
+                has_parent = subdir_hair(parent, hparent, sizeof hparent);
         }
-        closedir(d);
+        if (has_child) heads_from_map(j, c, hchild, 1);
+        if (has_parent && (!has_child || strcmp(hchild, hparent))) heads_from_map(j, c, hparent, 1);
     }
     dirs_free(c);
 }

@@ -2488,9 +2488,10 @@ GE_STAGE static void mesh_draw(const pes6_ge_mesh *m, const draw_ctx *base, int 
 
     const uint32_t cull = S.cmd[C_CULLENABLE];
     S.cmd[C_CULLENABLE] = 0;                       /* a foreign mesh has its own winding */
-    /* Pelo de PC (material con blend), en dos pasadas: la parte solida escribe la profundidad y
-     * despues bordes y puntas se mezclan sin escribirla (escribiendola se ve el fondo a traves). */
-    const int passes = m->px && m->alpha && m->blend ? 2 : 1;
+    /* Pelo de PES 6 PC/P6M1, en dos pasadas: la parte solida escribe la profundidad y despues
+     * bordes y puntas se mezclan sin escribirla (escribiendola se ve el fondo a traves). El pelo
+     * P6M con atest_ref propio (PES 2021, p. ej. 64) va en un solo pase con su umbral. */
+    const int passes = !game && m->px && m->alpha && (!m->atest_ref || m->blend) ? 2 : 1;
     for (int pass = 0; pass < passes; pass++) {
     if (passes == 2) {
         c->atest_ref = pass ? 0x04 : 0xE0;

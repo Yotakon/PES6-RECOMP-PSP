@@ -376,11 +376,10 @@ static int fill_pieza_pack(const p6m_model *pm, int kind, pes6_mesh *m,
             }
         }
     }
-    if (kind == PK_CARA) {
-        m->pc_pes6 = es_p6m_cara_pes6_pc(pm);
-        if (m->pc_pes6 && pm->part[0] + pm->part[1] + pm->part[2] <= m->nt) {
-            m->part[0] = pm->part[0]; m->part[1] = pm->part[1]; m->part[2] = pm->part[2];
-        }
+    m->pc_pes6 = es_p6m_cara_pes6_pc(pm);
+    if (kind == PK_CARA && m->pc_pes6 &&
+        pm->part[0] + pm->part[1] + pm->part[2] <= m->nt) {
+        m->part[0] = pm->part[0]; m->part[1] = pm->part[1]; m->part[2] = pm->part[2];
     }
     m->id = id;
     snprintf(m->path, sizeof m->path, "%s", path);
