@@ -17,6 +17,7 @@ Referencias: `docs/87-fintas-pes2021.md` (reglas PES 2021 y errores ya cometidos
    python3 tools/fintas_skill.py validate build/fintaskill/manifests/<id>.json --thresholds
    python3 tools/ps2/mot_root_fix.py report --feints <dir> --body <body.p6m> --out build/rootfix
    python3 tools/ps2/mot_root_fix.py apply --legacy --feints <backup> --out <dst> --body <body.p6m> --modes tools/data/fintas_root_modes_legacy.json
+   python3 tools/ps2/mot_root_fix.py legacy-root --new <new_mots> --old <backup> --out <dst> --body <body.p6m>
    ```
 3. Copia el manifiesto al runtime (solo si se quiere activar en juego):
    ```sh

@@ -25,6 +25,8 @@ Uso:
                        [--only ID ...]
   mot_root_fix.py apply --feints SRC --out DST --body body.p6m
                        [--modes ...] [--legacy] [--copy-sidecars] [--only ID ...]
+  mot_root_fix.py legacy-root --new NEW --old OLD --out DST --body body.p6m
+                       [--copy-sidecars] [--report DIR] [--only ID ...]
 
 El reporte por clip incluye y_ref_new/y_ref_target, delta Y, modo X/Z, distancia
 minima al suelo en cuadros de contacto y outliers (apoyo flotante o penetracion)
@@ -442,6 +444,30 @@ def patch_mot_root(src, dst, fixed_keys):
     open(dst, "wb").write(bytes(b))
 
 
+def _sample_root_position(old_keys, t):
+    """Interpola linealmente la posicion de raiz (modelo P6M) del .mot antiguo en t
+    segundos; fuera de rango mantiene el primer/ultimo valor (sin extrapolar)."""
+    if t <= old_keys[0][0]:
+        return [float(x) for x in old_keys[0][1]]
+    if t >= old_keys[-1][0]:
+        return [float(x) for x in old_keys[-1][1]]
+    for (t0, a), (t1, b) in zip(old_keys, old_keys[1:]):
+        if t0 <= t <= t1:
+            k = (t - t0) / (t1 - t0) if t1 > t0 else 0.0
+            return [float(a[j] + (b[j] - a[j]) * k) for j in range(3)]
+    return [float(x) for x in old_keys[-1][1]]
+
+
+def replace_root_with_old(new_keys, old_keys):
+    """new_keys: [(t, rp, qs)] del .mot nuevo; old_keys: [(t, rp, qs)] del antiguo.
+    Devuelve [(t, old_rp_at_t, new_qs)] conservando rotaciones/tiempos nuevos."""
+    old_pos = [(t, rp) for t, rp, _qs in old_keys]
+    out = []
+    for i, (t, _rp_new, qs) in enumerate(new_keys):
+        out.append((i, _sample_root_position(old_pos, t), qs))
+    return out
+
+
 def _mot_to_fps_keys(path):
     """Lee un .mot de 30 Hz y devuelve claves (frame30, root, quats)."""
     _max_time, keys = read_mot_keys(path, legacy=False)
@@ -479,6 +505,83 @@ def cmd_report(a):
         write_reports(a.out, reports)
         print("reporte: %s/rootfix_report.{json,csv}" % a.out)
     return 1 if any(r["verdict"] == "REJECT" for r in reports) else 0
+
+
+def cmd_legacy_root(a):
+    """Motores nuevos (PES2021) con la posicion de raiz de los .mot antiguos."""
+    body = FS.find_body(a.body)
+    rig = FS.read_p6m_rig(body)
+    foot_mesh = FS.read_foot_mesh(body, rig)
+    meta = load_metadata(a.modes)
+    os.makedirs(a.out, exist_ok=True)
+    ids = a.only or FS.MOVE_ORDER
+    rows = []
+    full = {}
+    for mid in ids:
+        src_new = os.path.join(a.new, mid + ".mot")
+        src_old = os.path.join(a.old, mid + ".mot")
+        if not (os.path.isfile(src_new) and os.path.isfile(src_old)):
+            continue
+        new_dur, new_keys = read_mot_keys(src_new, legacy=False)
+        old_dur, old_keys = read_mot_keys(src_old, legacy=False)
+        fixed = replace_root_with_old(new_keys, old_keys)
+        dst = os.path.join(a.out, mid + ".mot")
+        patch_mot_root(src_new, dst, fixed)
+        if a.copy_sidecars:
+            for suf in (".root", ".ball", ".hit", ".foot"):
+                side = src_new + suf
+                if os.path.isfile(side):
+                    shutil.copy2(side, dst + suf)
+        # reporte de geometria con las rotaciones nuevas y la raiz antigua
+        cfg = clip_config(meta, mid)
+        lows = foot_lows(fixed, rig, foot_mesh)
+        gaps_m = [model_to_m(y - float(foot_mesh["floor_y"])) for y in lows]
+        band_u = m_to_model(cfg.get("contactBandM", 0.055))
+        low_min = min(lows)
+        contact_idx = [i for i, y in enumerate(lows) if y <= low_min + band_u] or [0]
+        cg = [gaps_m[i] for i in contact_idx]
+        thr = float(cfg.get("outlierThresholdM", 0.03))
+        outliers = [{"frame": int(round(fixed[i][0])), "gapM": round(gaps_m[i], 5),
+                     "kind": "float" if gaps_m[i] > 0 else "penetration"}
+                    for i in contact_idx if abs(gaps_m[i]) > thr]
+        xs = [k[1][0] for k in fixed]; ys = [k[1][1] for k in fixed]; zs = [k[1][2] for k in fixed]
+        rep = {
+            "id": mid, "mode": "legacy_root_position",
+            "rootSource": "old.mot root position sampled by time (linear, clamped)",
+            "newDuration": round(new_dur, 4), "oldDuration": round(old_dur, 4),
+            "keys": len(fixed),
+            "xFinalRange": [round(min(xs), 5), round(max(xs), 5)],
+            "yFinalRange": [round(min(ys), 5), round(max(ys), 5)],
+            "zFinalRange": [round(min(zs), 5), round(max(zs), 5)],
+            "footGapMinM": round(min(gaps_m), 5),
+            "footGapMedianM": round(sorted(gaps_m)[len(gaps_m) // 2], 5),
+            "footGapMaxM": round(max(gaps_m), 5),
+            "contactFrames": [int(round(fixed[i][0])) for i in contact_idx],
+            "contactMinGapM": round(min(cg), 5),
+            "contactMaxGapM": round(max(cg), 5),
+            "outlierThresholdM": thr,
+            "outliers": outliers,
+            "outlierCount": len(outliers),
+            "verdict": "WARN" if outliers else "OK",
+        }
+        rows.append(rep); full[mid] = rep
+        print("%-6s %-24s raiz=%s..%s z=%+.1f pies[%+.3f/%+.3f/%+.3f] m outliers=%d" %
+              (rep["verdict"], mid, min(xs), max(xs), zs[0],
+               rep["footGapMinM"], rep["footGapMedianM"], rep["footGapMaxM"], len(outliers)))
+    rep_dir = a.report or a.out
+    os.makedirs(rep_dir, exist_ok=True)
+    with open(os.path.join(rep_dir, "legacyroot_report.json"), "w", encoding="utf-8") as f:
+        json.dump(full, f, ensure_ascii=False, indent=1)
+    if rows:
+        with open(os.path.join(rep_dir, "legacyroot_report.csv"), "w", encoding="utf-8", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=["id", "verdict", "mode", "newDuration", "oldDuration",
+                                               "keys", "footGapMinM", "footGapMedianM", "footGapMaxM",
+                                               "contactMinGapM", "contactMaxGapM", "outlierCount"])
+            w.writeheader()
+            for r in rows:
+                w.writerow({k: r.get(k) for k in w.fieldnames})
+        print("reporte: %s/legacyroot_report.{json,csv}" % rep_dir)
+    return 0
 
 
 def cmd_apply(a):
@@ -542,6 +645,16 @@ def main():
     ap_.add_argument("--copy-sidecars", action="store_true", help="copia .root/.ball/.hit/.foot junto al .mot")
     ap_.add_argument("--only", action="append", default=[], help="solo estos ids (repetible)")
     ap_.set_defaults(func=cmd_apply)
+    lr = sub.add_parser("legacy-root", help=".mot nuevos con la posicion de raiz de los .mot antiguos")
+    lr.add_argument("--new", required=True, help="directorio de .mot nuevos (30 Hz)")
+    lr.add_argument("--old", required=True, help="directorio de .mot antiguos (raiz de referencia)")
+    lr.add_argument("--out", required=True, help="directorio de salida")
+    lr.add_argument("--body", default=None, help="cuerpo P6M con el rig y la malla de botas")
+    lr.add_argument("--modes", default=DEFAULT_MODES_PATH, help="metadatos (banda/umbral del reporte)")
+    lr.add_argument("--report", default=None, help="directorio del reporte legacyroot (def: --out)")
+    lr.add_argument("--copy-sidecars", action="store_true", help="copia los sidecars nuevos junto al .mot")
+    lr.add_argument("--only", action="append", default=[], help="solo estos ids (repetible)")
+    lr.set_defaults(func=cmd_legacy_root)
     a = ap.parse_args()
     return a.func(a)
 

@@ -517,3 +517,26 @@ y `dt18_all.cpk` (constant_match.bin), extraidos en carpeta temporal con `tools/
   sidecars `.root/.ball/.hit/.foot` y `skillclips/` siguen siendo los de PES 2021. Headless
   `hl16` (arcoiris en carrera): el clip antiguo se carga y dispara (`hit_place` f=20..30,
   `launch f 796`), con capturas 770/780/790/794/798/802. Respaldo original intacto.
+
+
+## 26. .mot nuevos con la raiz de los antiguos (01/01/2027)
+
+- Peticion del usuario: usar las animaciones nuevas (30 Hz, PES 2021) con la **posicion de raiz
+  de los .mot antiguos**, que es la que las deja correctamente posicionadas; la animacion se
+  ajusta a esas coordenadas y la raiz no es la causa del deslizamiento.
+- Nuevo subcomando `tools/ps2/mot_root_fix.py legacy-root --new NEW --old OLD --out DST`:
+  lee el `.mot` nuevo (rotaciones/tiempos 30 Hz intactos) y el antiguo, muestrea la posicion
+  de raiz antigua (`x,y,z` de modelo) al mismo tiempo `t` de cada clave nueva con interpolacion
+  lineal (fuera de rango mantiene el primer/ultimo valor, sin extrapolar) y parchea **solo** la
+  posicion de raiz. La orientacion de raiz y los 18 hijos nuevos no se tocan; header, tiempos y
+  tabla del nuevo se conservan byte a byte. `replace_root_with_old`/`_sample_root_position`
+  implementan el calculo; `--copy-sidecars` copia los sidecars nuevos.
+- Lote de los 14 clips: raiz X=0, Z antiguo conservado (`-44` en la familia arcoiris,
+  `+33.5/+34` en el resto), Y antigua completa (arcoiris 361.6..492.8, doble_toque
+  341.8..449.1). Geometria resultante con rotaciones nuevas: hueco de pies mediano
+  -0.048..+0.006 m (`arcoiris` +0.006, `doble_toque` -0.004, `arcoiris_parado` 0.000);
+  minimos -0.083..-0.018 m, maximos hasta +0.600 m en el vuelo de `arcoiris_flick`.
+  Reporte: `/data/data/com.termux/files/usr/tmp/opencode/newfeints_oldroot/legacyroot_report.{json,csv}`.
+- Dispositivo: solo se sustituyen los 14 `.mot` por los hibridos; `.root/.ball/.hit/.foot` y
+  `skillclips/` siguen los nuevos de PES 2021. Headless `hl17` (arcoiris en carrera): carga,
+  dispara (`hit_place` f=20..31, `launch f 796`) y capturas 770/780/790/794/798/802.
