@@ -1188,6 +1188,7 @@ static int flick_motion_load(flick_move *m) {
             while (n < 0x10000 && (c = fgetc(fp)) != EOF) psp_write8(m->addr + (uint32_t)n++, (uint8_t)c);
             fclose(fp);
             if (n > 0x38 && psp_read32(m->addr + 0x1Cu) == 0x20011119u) m->state = 1;
+            if (m->hits > 0) fprintf(stderr, "[flick] %s hit_data=%d\n", m->file, m->hits);
         }
     }
     return m->state > 0;

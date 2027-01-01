@@ -285,9 +285,15 @@ jobs:
 
       - name: Nombrar APK
         id: apk
+        env:
+          TIPO: ${{ inputs.tipo }}
         run: |
           set -euo pipefail
           V=$(tr -d ' \n' < fork/VERSION)
+          if [ "$TIPO" = alfa ]; then
+            sha=$(git -C fork rev-parse --short=8 HEAD)
+            V="$V-$sha"
+          fi
           mkdir -p out
           cp "$(ls fork/build/android/*.apk | head -1)" "out/PES6-Recomp-$V.apk"
           cp fork/build/android/simbolos-*.gz out/ 2>/dev/null || echo "sin mapa de simbolos"
