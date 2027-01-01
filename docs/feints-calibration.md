@@ -22,7 +22,9 @@ Referencias: `docs/87-fintas-pes2021.md` (reglas PES 2021 y errores ya cometidos
    cp build/fintaskill/manifests/<id>.json /storage/emulated/0/<app>/assets/animations/feints/skillclips/
    ```
    Sondeo/rollback: `PES6_SKILL=0` desactiva todo el sistema; `PES6_SKILL_DEBUG=1` enciende
-   el overlay 3D y los avisos `[skill]`; `PES6_SKILLCLIPS=DIR` carga manifiestos de otra carpeta.
+   el overlay 3D y los avisos `[skill]`; `PES6_SKILLCLIPS=DIR` carga manifiestos de otra carpeta;
+   `PES6_SKILL_APPLY=1` aplica al movimiento el `footLock` y el límite de destino (por defecto
+   solo se cargan el manifiesto, el overlay y los avisos; ver docs/95 §14).
 4. Prueba host reproducible (no requiere los clips privados; valida los 14 manifiestos
    versionados en `tools/data/fintas_skill/`, imprime la comparativa
    `baselineFootSlipXZ/Y -> newFootSlipXZ/Y` y compila `skillclip_test`):

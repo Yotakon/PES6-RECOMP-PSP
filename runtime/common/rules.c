@@ -1010,6 +1010,7 @@ static struct {
 /* SkillClipSpec activo (opcional): se carga si existe assets/animations/feints/skillclips/<id>.json */
 static skillclip_spec g_skill;
 static int g_skill_ok;
+static int g_skill_apply;                  /* PES6_SKILL_APPLY=1: aplica footLock/limite de destino; por defecto solo overlay */
 static float g_skill_frame;
 static int g_skill_debug;
 static int g_skill_lock_ok[2];             /* footLock activo por pie: 0 = R (t1_12), 1 = L (t1_13) */
@@ -1030,6 +1031,7 @@ static const char *const k_skill_ids[14] = {
 
 static void skill_end(void) {
     g_skill_ok = 0;
+    g_skill_apply = 0;
     for (int i = 0; i < 2; i++) { g_skill_lock_ok[i] = 0; g_skill_lock_x[i] = g_skill_lock_z[i] = 0.0f; }
     g_skill_off_x = g_skill_off_z = 0.0f;
     g_skill_slip = 0.0f;
@@ -1042,6 +1044,8 @@ static void skill_begin(int move) {
     if (dis && *dis && *dis == '0') return;
     const char *dbg = getenv("PES6_SKILL_DEBUG");
     g_skill_debug = dbg && *dbg && *dbg != '0';
+    const char *apply = getenv("PES6_SKILL_APPLY");
+    g_skill_apply = apply && *apply && *apply != '0';
     char path[1024];
     const char *dir = getenv("PES6_SKILLCLIPS");
     if (dir && *dir) snprintf(path, sizeof path, "%s/%s.json", dir, k_skill_ids[move]);
@@ -1550,7 +1554,7 @@ static float g_left[2], g_rolled[2];                  /* where the ball was left
 static void flick_roll(uint32_t ball, float tx, float tz, int steps) {
     const float dt = psp_read_f32(psp_read32(PES6_MOTION_TABLE));
     const float x = psp_read_f32(ball + 0x10u), z = psp_read_f32(ball + 0x18u);
-    if (g_skill_ok) {
+    if (g_skill_ok && g_skill_apply) {
         int steered = 0;
         const float w = skillclip_limit_target(&g_skill, g_skill_frame / 60.0f, x, z, &tx, &tz, &steered);
         g_skill_tx = tx; g_skill_tz = tz;
@@ -2232,8 +2236,9 @@ static void feint_state_hook(void) {
                 if (lw > 0.0f && have_feet) {
                     if (!g_skill_lock_ok[k]) {
                         g_skill_lock_x[k] = a[k][0]; g_skill_lock_z[k] = a[k][2]; g_skill_lock_ok[k] = 1;
-                        if (g_skill_debug) fprintf(stderr, "[skill] footLock %s inicio f %.0f (ancla %.2f, %.2f m)\n",
-                                                   fname, frame, a[k][0] / unit, a[k][2] / unit);
+                        if (g_skill_debug) fprintf(stderr, "[skill] footLock %s inicio f %.0f (ancla %.2f, %.2f m%s)\n",
+                                                   fname, frame, a[k][0] / unit, a[k][2] / unit,
+                                                   g_skill_apply ? "" : ", solo debug");
                     }
                     float ex = g_skill_lock_x[k] - a[k][0], ez = g_skill_lock_z[k] - a[k][2];
                     const float e = hypotf(ex, ez);
@@ -2245,12 +2250,17 @@ static void feint_state_hook(void) {
                     g_skill_lock_ok[k] = 0;
                 }
             }
-            if (best_w > 0.0f) {
+            /* El anclaje de raiz por footLock se aplica solo con PES6_SKILL_APPLY=1:
+             * con las ventanas/manifiestos actuales desplaza al jugador respecto al balon
+             * (retrasa el toque y arrastra/transporta el balon en arcoiris/sombrero). */
+            if (g_skill_apply && best_w > 0.0f) {
                 g_skill_off_x += best_ex * best_w;
                 g_skill_off_z += best_ez * best_w;
             }
-            g_flick.tx += g_skill_off_x;
-            g_flick.tz += g_skill_off_z;
+            if (g_skill_apply) {
+                g_flick.tx += g_skill_off_x;
+                g_flick.tz += g_skill_off_z;
+            }
         }
         g_flick.px = g_flick.tx - g_flick.gx; g_flick.pz = g_flick.tz - g_flick.gz;
         psp_write_f32(ch + 0xE0u, g_flick.px);

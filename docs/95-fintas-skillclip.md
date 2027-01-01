@@ -244,3 +244,21 @@ prueba en dispositivo Android (el overlay solo se dibuja con debug activo).
   `maxAllowedSlip`. El overlay deja de dibujar el destino antiguo (0,0) en clips `lift`.
 - `bash tools/fintas_skill_test.sh` PASS (14 manifiestos, 0 fallos; sin cambios en manifiestos).
   Pendiente nueva APK alfa para comprobar en dispositivo.
+
+## 14. Regresión detectada en la segunda alfa (01/01/2027)
+
+- Log de dispositivo (`pes6.log` 08:01): el `footLock` con realimentación de tobillo
+  desplazaba la raíz de forma persistente y desalineaba al jugador del balón:
+  `doble_toque_parado` pasó de `touch roll 1.72 m in 14 steps speed 8649` a `1.74 m in 7 steps
+  speed 16819`; `arcoiris_atras` terminaba el `footLock R` en f30 con el balón aún lejos del
+  pie y `arcoiris` movía el balón con la raíz corregida. Además ningún clip emitió
+  `[skill] steering` (las ventanas de `contacts[]` no coinciden con los frames de toque/hop).
+- Para recuperar el comportamiento base verificado se separa el modo seguro: por defecto
+  (`PES6_SKILL_APPLY` sin definir o `0`) el manifiesto se carga, el overlay y los avisos
+  `[skill] footLock/steering` funcionan, pero **no** se modifica la raíz ni el destino del
+  balón. Con `PES6_SKILL_APPLY=1` se aplican `skillclip_limit_target` y la corrección de
+  footLock (aún pendiente de alinear `contacts[]`/ventanas con el runtime).
+- Pendiente tras la nueva alfa: alinear `contacts[]` (sobre todo `exit_touch` en
+  `arcoiris_atras`/croquetas) con los frames reales de `launch`/`hop`, y rediseñar el
+  `footLock` para que la corrección no desplace al jugador respecto al toque. No se tocan los
+  manifiestos en este cambio.
