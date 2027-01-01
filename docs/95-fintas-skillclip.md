@@ -273,3 +273,18 @@ prueba en dispositivo Android (el overlay solo se dibuja con debug activo).
   `ball_written` (si `flick_hold` cambio la posicion del balon ese cuadro), `clip_hold`,
   `owner`, `last_touch`, `b62`, `b67`, `hopped`, `grip` y `footLock` (`L/R`, `w`, `slip`,
   `max`, `apply`). No modifica el juego; `apply=0/1` refleja `PES6_SKILL_APPLY`.
+
+## 16. Croqueta con suela: precision del arrastre (01/01/2027)
+
+- El log con `PES6_SKILL_APPLY=1` mostro que `doble_toque_salto` (parado) hacia el
+  `footLock` R/L en f1-12/1-23, solapado con el paso al balon (`steps to the ball 0.34 m`) y
+  con `flick_sole`, y luego `touch roll 1.00 m in 16 steps`: la raiz se movia mientras la
+  suela copiaba la pose retrasada del pie (`pes6_chara_feet`), dejando el balon despegado.
+- Cambios: (1) el `footLock` solo se aplica con `g_flick.launched` (nunca antes del toque,
+  donde pelea con `wx/wz` y `flick_sole`); (2) `flick_sole` extrapola el tobillo un cuadro
+  (2*pose - pose anterior cuando el salto de frame < 3) antes de fijar agarre/offset y
+  escribe el balon con esa pose; (3) en `frame == touch` la suela actualiza el balon antes
+  de `flick_dt_touch` y no cae al `flick_roll` de 0 pasos; si la suela suelta antes de
+  `touch`, sigue el `flick_roll` normal hasta el segundo toque. Con `PES6_SKILL_DEBUG=1` se
+  registra `[skill] sole f=... grip=... extrap=... ahead=... ox/oz=... ball=... foot=...`.
+- `bash tools/fintas_skill_test.sh` PASS (manifiestos sin cambios). Pendiente nueva alfa.

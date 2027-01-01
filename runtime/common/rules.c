@@ -996,6 +996,7 @@ static struct {
     float px, pz;                    /* him one step before; during the move, where the hook last put him */
     float tx, tz;                    /* where he is this step */
     float rx, ry, rz, rf;            /* the carried ball the step before (against him once he grips it) and its frame */
+    float sole_raw[2][3]; float sole_frame; int sole_ok; /* ultima pose cruda del pie para extrapolar flick_sole */
     float pace;                      /* his pace before the move, field units per motion frame */
     float gx, gz;                    /* what the game adds to his position after the handler */
     float adv[FLICK_LAST_MAX + 1];    /* forward travel at each motion frame, field units */
@@ -1510,6 +1511,8 @@ static void flick_start(int who, int mirror, int move) {
     fprintf(stderr, "[flick] rhythm %.3f\n", g_flick.ritmo);
     g_flick.hopped = 0;
     g_flick.grip = -1;
+    g_flick.sole_ok = 0;
+    g_flick.sole_frame = -1.0f;
     g_flick.feet_ok = 0;
     g_flick.dash = (psp_read32(ch + 0xB0u) & 0x800u) != 0;
     g_flick.rf = -1.0f;
@@ -1720,8 +1723,16 @@ static int flick_drag(uint32_t ball) {
  * boot still goes forward on the pitch, with the run the ball and the man carry; the step it starts back, the ball is
  * let go towards where the clip's second hit has it (hit_data). */
 static int flick_sole(uint32_t ball, float frame) {
-    float a[2][3];
-    if (!flick_ankles(a)) return 0;
+    float raw[2][3], a[2][3];
+    if (!flick_ankles(raw)) return 0;
+    const float unit = 13465.0f / 52.5f;
+    const int extrap = g_flick.sole_ok && frame > g_flick.sole_frame && frame - g_flick.sole_frame < 3.0f;
+    for (int k = 0; k < 2; k++)
+        for (int j = 0; j < 3; j++)
+            a[k][j] = extrap ? 2.0f * raw[k][j] - g_flick.sole_raw[k][j] : raw[k][j];
+    for (int k = 0; k < 2; k++)
+        for (int j = 0; j < 3; j++) g_flick.sole_raw[k][j] = raw[k][j];
+    g_flick.sole_frame = frame; g_flick.sole_ok = 1;
     const float x = psp_read_f32(ball + 0x10u), z = psp_read_f32(ball + 0x18u);
     if (g_flick.grip < 0) {
         g_flick.grip = hypotf(a[1][0] - x, a[1][2] - z) < hypotf(a[0][0] - x, a[0][2] - z);
@@ -1730,6 +1741,12 @@ static int flick_sole(uint32_t ball, float frame) {
     }
     const float *f = a[g_flick.grip];
     const float ahead = f[0] * g_flick.fx + f[2] * g_flick.fz;
+    if (g_skill_debug)
+        fprintf(stderr, "[skill] sole f=%.0f grip=%d extrap=%d ahead=%.3f reach=%.3f ox=%.3f oz=%.3f "
+                        "ball=%.3f,%.3f foot=%.3f,%.3f apply=%d\n",
+                frame, g_flick.grip, extrap, ahead / unit, g_flick.reach / unit,
+                g_flick.ox / unit, g_flick.oz / unit, x / unit, z / unit,
+                f[0] / unit, f[2] / unit, g_skill_apply ? 1 : 0);
     if (ahead < g_flick.reach) return 0;
     g_flick.reach = ahead;
     const float nx = f[0] + g_flick.ox, nz = f[2] + g_flick.oz, dx = nx - x, dz = nz - z;
@@ -1775,8 +1792,10 @@ static void flick_hold(float frame) {
          * rule: the foot plays it): on the port's bodies that is a frame or two after PES 2021's. */
         if (!g_flick.hopped && g_move == &g_moves[FLICK_DOUBLETOUCH_STAND] &&
             frame < g_move->ball[0].t + DT_HIT_WAIT && !flick_boot_on_ball()) return;
-        if (!g_flick.hopped && flick_is_sole((int)(g_move - g_moves)) && frame < g_move->touch && flick_sole(ball, frame))
-            return;
+        if (!g_flick.hopped && flick_is_sole((int)(g_move - g_moves))) {
+            if (frame <= g_move->touch && flick_sole(ball, frame)) return;
+            if (frame >= g_move->touch) return;   /* en el toque no se lanza un flick_roll de 0 pasos */
+        }
         {
             const int last = g_move->keys - 1;
             if (!g_flick.hopped) {
@@ -2344,11 +2363,13 @@ static void feint_state_hook(void) {
             /* El anclaje de raiz por footLock se aplica solo con PES6_SKILL_APPLY=1:
              * con las ventanas/manifiestos actuales desplaza al jugador respecto al balon
              * (retrasa el toque y arrastra/transporta el balon en arcoiris/sombrero). */
-            if (g_skill_apply && best_w > 0.0f) {
+            /* Solo despues del launch: antes del toque, mover la raiz por footLock pelea con
+             * el paso al balon (wx/wz) y con flick_sole, dejando el balon despegado del pie. */
+            if (g_skill_apply && g_flick.launched && best_w > 0.0f) {
                 g_skill_off_x += best_ex * best_w;
                 g_skill_off_z += best_ez * best_w;
             }
-            if (g_skill_apply) {
+            if (g_skill_apply && g_flick.launched) {
                 g_flick.tx += g_skill_off_x;
                 g_flick.tz += g_skill_off_z;
             }
