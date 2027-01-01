@@ -77,6 +77,6 @@ float skillclip_footlock_weight(const skillclip_spec *s, float time, int foot, f
 /* Liberacion al cruzar exit_touch (dentro de +/-blendOut): escribe impulso (m/s) y spin
  * transferidos, escalados por peso 0..1; fuera de esa ventana devuelve 0. */
 void skillclip_release(const skillclip_spec *s, float time, float weight, float impulse_out[3], float *spin_out);
-/* El debug visual vive en skillclip_debug.h|.c, independiente de weather.c. */
+/* El debug visual vive en skillclip_debug.h|.c (dedicado, nunca pasa por weather.c). */
 
 #endif

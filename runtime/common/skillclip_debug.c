@@ -1,4 +1,4 @@
-/* skillclip_debug.c — overlay de debug de fintas, independiente de weather.c.
+/* skillclip_debug.c — overlay de debug de fintas dedicado (nunca pasa por weather.c).
  * Solo se registra en el GE cuando rules.c llama a skillclip_debug_set() con un
  * manifiesto SkillClipSpec activo y PES6_SKILL_DEBUG=1; skillclip_debug_clear() lo quita. */
 #include "skillclip_debug.h"

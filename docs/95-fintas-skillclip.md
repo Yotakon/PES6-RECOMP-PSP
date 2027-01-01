@@ -60,7 +60,7 @@ balón (algoritmo de Ericson), restando el radio del balón.
   `assets/animations/feints/skillclips/<id>.json` (o `PES6_SKILLCLIPS`), clamp de ritmo en
   `flick_rate`/`an+0x28`, límite de destino en `flick_roll`, anclaje de raíz en `footLock`,
   puntos de debug; `PES6_SKILL=0` lo apaga. Sin manifiesto el comportamiento es el de antes.
-- `runtime/common/weather.c`: solo clima; ya no incluye ni dibuja el debug de fintas.
+- `runtime/common/weather.c`: solo clima; **nunca** se usa para fintas (ni overlay ni captura de pies).
   CMake desktop/Android enlaza `skillclip.c` y `skillclip_debug.c`.
 - `tools/skillclip_test.c`, `tools/fintas_skill_test.sh`: prueba host (curvas, maxSnap,
   playRate, footLock, release, sin NaN) contra los 14 manifiestos.
@@ -300,3 +300,11 @@ prueba en dispositivo Android (el overlay solo se dibuja con debug activo).
   las matrices en mundo PSP. `faces.c` la llama junto a `weather_model_render`; `rules.c` usa
   `chara_feet.h`. `weather.c|h` queda solo para clima (boca/pies de vaho y salpicaduras desde
   RIG_STRUCT). CMake desktop/Android y `.github/workflows/fintas-skill.yml` actualizados.
+
+## 18. Regla: weather nunca para fintas (01/01/2027)
+
+- El overlay de debug de fintas es exclusivamente `runtime/common/skillclip_debug.c` (se
+  registra/desregistra en el GE con `pes6_ge_add_overlay`/`pes6_ge_remove_overlay` solo con
+  `PES6_SKILL_DEBUG=1` y manifiesto activo). La captura de tobillos es `chara_feet.c`.
+  `weather.c|h` queda reservado al clima (lluvia/nieve/vaho/salpicaduras) y no debe incluir
+  ni dibujar nada de fintas.

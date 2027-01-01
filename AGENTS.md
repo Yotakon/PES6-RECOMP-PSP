@@ -2186,11 +2186,13 @@ anteriores sobre tela (y docs/86) quedan como registro.
 ## Fintas SkillClipSpec y controlador híbrido (31/12/2026)
 
 - Pipeline nuevo: `tools/fintas_skill.py` (`bake`/`validate`/`audit`, `--help`) hornea y valida manifiestos SkillClipSpec por clip desde los `.mot/.root/.ball/.foot` privados; 14 manifiestos reales en `tools/data/fintas_skill/`, reporte en `build/fintaskill/metrics.{json,csv}`. Guía: `docs/feints-calibration.md`; auditoría/resultados: `docs/95-fintas-skillclip.md`.
-- Runtime: `runtime/common/skillclip.h|.c` (carga JSON, curvas de contacto `0->1->0`, `maxSnapDistance` con steering correctivo, `playRate` acotado, `footLocks`, release impulso/spin y overlay 3D con `PES6_SKILL_DEBUG=1`). `rules.c` lo activa solo si existe `assets/animations/feints/skillclips/<id>.json` o `PES6_SKILLCLIPS`; `PES6_SKILL=0` lo apaga. `weather.c` encadena el overlay; CMake desktop/Android incluye `skillclip.c`.
+- Runtime: `runtime/common/skillclip.h|.c` (carga JSON, curvas de contacto `0->1->0`, `maxSnapDistance` con steering correctivo, `playRate` acotado, `footLocks`, release impulso/spin). `rules.c` lo activa solo si existe `assets/animations/feints/skillclips/<id>.json` o `PES6_SKILLCLIPS`; `PES6_SKILL=0` lo apaga. El overlay de debug es el dedicado `runtime/common/skillclip_debug.h|.c` (se registra directo en el GE); `weather.c` **no** interviene en fintas. CMake desktop/Android incluye `skillclip.c` y `skillclip_debug.c`.
 - Prueba host: `bash tools/fintas_skill_test.sh` (valida golden, compila `tools/skillclip_test.c` con gcc y prueba los 14 manifiestos: PASS; sin clips privados también pasa). Clasificación corregida el 01/01/2027 (ver sección siguiente): golden familia `arcoiris` (`arcoiris`, `arcoiris_parado`, `arcoiris_flick`); problemáticos REJECT: `doble_toque`, `tunel_*`, `control_*`, `sombrero_recibido`, `arcoiris_atras`. Sin APK ni prueba en partido en esta sesión.
 
 ## Overlay de fintas independiente de weather (01/01/2027)
 
+- **Regla permanente:** `weather.c` no se usa nunca para fintas (ni overlay ni captura de pies);
+  el overlay dedicado es `skillclip_debug.c` y la captura de tobillos es `chara_feet.c`.
 - `runtime/common/skillclip_debug.h|.c`: estado y dibujo del overlay de debug de fintas
   (trayectoria, balón, destino, impulso y `footLock`) salen de `skillclip.c` y ya no pasan
   por `weather.c`; se autorregistran en el GE con `pes6_ge_add_overlay` solo cuando

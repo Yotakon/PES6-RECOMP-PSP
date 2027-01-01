@@ -1,5 +1,5 @@
 /* skillclip_debug: overlay 3D de depuracion de fintas SkillClipSpec (PES6_SKILL_DEBUG=1).
- * Estado y dibujo independientes de weather.c; se registra en el GE solo cuando hay un
+ * Overlay dedicado: nunca pasa por weather.c; se registra en el GE solo cuando hay un
  * manifiesto activo con debug. Ver docs/95-fintas-skillclip.md y docs/feints-calibration.md. */
 #ifndef PES6_SKILLCLIP_DEBUG_H
 #define PES6_SKILLCLIP_DEBUG_H
