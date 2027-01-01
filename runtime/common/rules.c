@@ -1014,6 +1014,7 @@ static float g_skill_frame;
 static int g_skill_debug;
 static int g_skill_anchor_ok;
 static float g_skill_anchor_x, g_skill_anchor_z;
+static float g_skill_slip;                 /* desviacion de raiz antes del footLock, unidades de campo */
 static float g_skill_tx, g_skill_tz;
 static const char *const k_skill_ids[14] = {
     "arcoiris", "doble_toque", "doble_toque_basico", "doble_toque_parado", "doble_toque_salto",
@@ -1029,6 +1030,7 @@ static const char *const k_skill_ids[14] = {
 static void skill_end(void) {
     g_skill_ok = 0;
     g_skill_anchor_ok = 0;
+    g_skill_slip = 0.0f;
     skillclip_debug_clear();
 }
 
@@ -2214,15 +2216,17 @@ static void feint_state_hook(void) {
             const float lw = fmaxf(skillclip_footlock_weight(&g_skill, frame / 60.0f, SKILL_FOOT_L, &ms),
                                    skillclip_footlock_weight(&g_skill, frame / 60.0f, SKILL_FOOT_R, &ms));
             if (lw > 0.0f) {
+                const float pre_x = g_flick.tx, pre_z = g_flick.tz;
                 if (!g_skill_anchor_ok) {
                     g_skill_anchor_x = g_flick.tx; g_skill_anchor_z = g_flick.tz; g_skill_anchor_ok = 1;
                 }
+                g_skill_slip = hypotf(pre_x - g_skill_anchor_x, pre_z - g_skill_anchor_z);
                 g_flick.tx += (g_skill_anchor_x - g_flick.tx) * lw;
                 g_flick.tz += (g_skill_anchor_z - g_flick.tz) * lw;
             } else if (!g_skill_anchor_ok) {
                 g_skill_anchor_x = g_flick.tx; g_skill_anchor_z = g_flick.tz;
             }
-            if (lw <= 0.0f) g_skill_anchor_ok = 0;
+            if (lw <= 0.0f) { g_skill_anchor_ok = 0; g_skill_slip = 0.0f; }
         }
         g_flick.px = g_flick.tx - g_flick.gx; g_flick.pz = g_flick.tz - g_flick.gz;
         psp_write_f32(ch + 0xE0u, g_flick.px);
@@ -2239,9 +2243,10 @@ static void feint_state_hook(void) {
             skillclip_release(&g_skill, frame / 60.0f, 1.0f, imp, &spin);
             ix = g_flick.fx * imp[2] + g_flick.sx * imp[0];
             iz = g_flick.fz * imp[2] + g_flick.sz * imp[0];
+            const float unit = 13465.0f / 52.5f;
+            const int fstate = lw <= 0.0f ? 0 : (g_skill_slip > ms * unit ? -1 : 1);
             skillclip_debug_set(psp_read_f32(b + 0x10u), psp_read_f32(b + 0x18u),
-                                g_skill_tx, g_skill_tz, ix, iz, g_flick.tx, g_flick.tz,
-                                lw > 0.0f ? 1 : -1);
+                                g_skill_tx, g_skill_tz, ix, iz, g_flick.tx, g_flick.tz, fstate);
         }
     }
     if (psp_read32(PES6_BALL_PTR)) {

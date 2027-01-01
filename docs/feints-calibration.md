@@ -32,7 +32,10 @@ Referencias: `docs/87-fintas-pes2021.md` (reglas PES 2021 y errores ya cometidos
    `skillclip_test` comprueba además NaN/Inf, cotas de Δp/Δv por tick a 60 Hz con
    `minPlayRate`/`1.0`/`maxPlayRate`, degradación a steering con `maxSnapDistance` y que
    fuera de la ventana de contacto el destino no se modifica (sin snap residual).
-   `exitVelocityError` compara el impulso de salida con `footSpeed` (antes era una constante).
+   `exitVelocityError` compara el impulso de salida con `footSpeed` (antes era una constante),
+   el peso de borde de ventana escala el destino y el release solo actua en `exit_touch`; el
+   script tambien genera `frames.csv` (gap, velocidad tangencial, slip por cuadro) y comprueba
+   la sintaxis de `skillclip_debug.c` con y sin GE.
 
 ## 2. Ajustar `contacts`, `ballConstraint`, `footLocks` y `speedCompensation`
 
@@ -61,8 +64,9 @@ Referencias: `docs/87-fintas-pes2021.md` (reglas PES 2021 y errores ya cometidos
 - **Debug overlay** (`PES6_SKILL_DEBUG=1`): independiente de `weather.c`
   (`runtime/common/skillclip_debug.c`, registrado directamente en el GE solo con manifiesto
   activo). Verde = balón real; amarillo = destino/esperado; línea amarilla = trayectoria
-  esperada; cian = vector de impulso en `exit_touch`; cuadrado del pie de apoyo verde =
-  footLock activo, rojo = slip.
+  esperada; cian = vector de impulso solo en la ventana de `exit_touch`; cuadrado del pie de
+  apoyo: verde = footLock activo con slip residual <= `maxAllowedSlip`, rojo = slip por encima
+  del límite; sin marca si no hay footLock activo.
 
 ## 3. Umbrales de error (docs/95 y `tools/fintas_skill.py`)
 

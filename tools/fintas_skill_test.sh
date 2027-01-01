@@ -50,6 +50,9 @@ cat "$T/slip_compare.txt"
 gcc -O1 -Wall -Wextra -Werror -DPES6_SKILL_NO_GE -I"$ROOT/runtime/common" \
     "$ROOT/tools/skillclip_test.c" "$ROOT/runtime/common/skillclip.c" -lm -o "$T/skillclip_test"
 "$T/skillclip_test" "$MAN"
+# overlay de debug: sintaxis con y sin GE (desactivado en release salvo PES6_SKILL_DEBUG=1)
+gcc -fsyntax-only -std=gnu11 -Wall -Wextra -Werror -DPES6_SKILL_NO_GE -I"$ROOT/runtime/common" "$ROOT/runtime/common/skillclip_debug.c"
+gcc -fsyntax-only -std=gnu11 -Wall -Wextra -Werror -I"$ROOT/runtime/common" "$ROOT/runtime/common/skillclip_debug.c"
 FEINTS="${PES6_SKILL_FEINTS:-/storage/emulated/0/PES6Recomp/assets/animations/feints}"
 if [ -f "$FEINTS/arcoiris_flick.mot" ] && [ -f /storage/emulated/0/PES6Recomp/assets/bodies/body0996.p6m ]; then
     python3 "$ROOT/tools/fintas_skill.py" bake --feints "$FEINTS" --out "$T/manifests" --report "$T" --only arcoiris_parado --only arcoiris_flick || true

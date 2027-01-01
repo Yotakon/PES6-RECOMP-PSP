@@ -6,7 +6,8 @@
 
 #include <stdint.h>
 
-/* Puntos en unidades de campo, y=arriba. */
+/* Puntos en unidades de campo, y=arriba. foot_state: 1 lock dentro de limite (verde),
+ * -1 slip sobre maxAllowedSlip (rojo), 0 sin footLock activo (sin marca). */
 void skillclip_debug_clear(void);
 void skillclip_debug_set(float ball_x, float ball_z, float exp_x, float exp_z,
                          float imp_x, float imp_z, float foot_x, float foot_z, int foot_state);

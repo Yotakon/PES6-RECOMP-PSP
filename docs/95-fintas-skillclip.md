@@ -211,3 +211,19 @@ prueba en dispositivo Android (el overlay solo se dibuja con debug activo).
 - Pruebas anadidas en `tools/skillclip_test.c`: el borde de ventana escala el destino por el
   peso, release exacto en `exit_touch` y release nulo fuera de su ventana. `bash
   tools/fintas_skill_test.sh` PASS (14 manifiestos, 0 fallos; manifiestos sin cambios).
+
+## 12. Debug visual y cierre de regresion (01/01/2027)
+
+- Overlay `skillclip_debug.c` (solo con `PES6_SKILL_DEBUG=1` y manifiesto activo): trayectoria
+  esperada y destino (amarillo), balon real (verde), vector de impulso cian que solo aparece en
+  la ventana de `exit_touch` (release acotado), y marca de `footLock` dibujada solo con lock
+  activo: verde si el residual de raiz queda dentro de `maxAllowedSlip`, rojo si lo supera
+  (antes el rojo indicaba simplemente ausencia de lock).
+- `rules.c` guarda el residual de raiz antes de aplicar el anclaje (`g_skill_slip`) para el
+  color de la marca; `tools/fintas_skill_test.sh` comprueba tambien la sintaxis de
+  `skillclip_debug.c` con y sin GE, que cubre NaN/Inf, Δp/Δv, `maxSnapDistance`, peso de
+  ventana, release en `exit_touch` y reduccion de footSlip. `bash tools/fintas_skill_test.sh`
+  PASS (14 manifiestos, 0 fallos) y `gcc -fsyntax-only` OK en ambos modos.
+- Guia `docs/feints-calibration.md` actualizada (horneado, ajuste de campos, umbrales y debug).
+  Pendiente de dispositivo/APK (CI); el overlay y las pruebas estaticas no requieren cambios
+  en los manifiestos versionados.

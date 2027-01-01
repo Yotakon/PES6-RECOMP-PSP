@@ -80,9 +80,12 @@ int pes6_skill_debug_overlay(void *out, int max) {
     n = quad(o, n, max, g_dbg.ex, g_dbg.ez, 5.0f, 0xFFFFFF00u);
     n = line_thick(o, n, max, g_dbg.bx, g_dbg.bz, g_dbg.bx + g_dbg.ix * 25.0f, g_dbg.bz + g_dbg.iz * 25.0f,
                    2.5f, 0xFF00FFFFu);
-    /* marca footLock: verde = locked, rojo = slip */
-    uint32_t fc = (g_dbg.state < 0) ? 0xFFFF0000u : 0xFF00FF00u;
-    n = quad(o, n, max, g_dbg.fx, g_dbg.fz, 6.0f, fc);
+    /* marca footLock solo con bloqueo activo: verde = locked dentro de maxAllowedSlip,
+     * rojo = slip por encima del limite; state 0 = sin footLock activo */
+    if (g_dbg.state != 0) {
+        uint32_t fc = (g_dbg.state < 0) ? 0xFFFF0000u : 0xFF00FF00u;
+        n = quad(o, n, max, g_dbg.fx, g_dbg.fz, 6.0f, fc);
+    }
     return n;
 }
 #else
