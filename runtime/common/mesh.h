@@ -16,6 +16,8 @@ typedef struct pes6_mesh {
     uint32_t nv;
     uint32_t *idx;       /* 3 índices por triángulo */
     uint32_t nt;
+    uint32_t part[3];    /* triángulos de ojos, cuencas y boca, al final y en ese orden (caras
+                          * PES 6 PC: cada pieza usa la textura que el juego le da a su trozo) */
     int id;              /* id de jugador si el nombre es <id>.p6m, si no -1 */
     int is_hair;         /* viene de hair/: no es la cabeza de nadie */
     int is_mouth;        /* viene de mouth/: dientes/boca interior de una cara */

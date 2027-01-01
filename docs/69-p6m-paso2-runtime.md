@@ -1294,3 +1294,18 @@ El runtime lee todos los `.p6pak` de `assets/stadiums/` (p. ej. `stadium_00.p6pa
   `p6mesh.c` los aplica al cargar.
 - Pendiente: en la prueba de escritorio el césped sigue ~15-20 % más claro que la captura PS2 y
   con más grano; causa sin demostrar (hace falta un GS dump del mismo plano).
+
+### Caras PES 6 PC: troceo por `part[3]` en el runtime P6M (01/01/2027)
+
+- **Problema:** al retirar el camino P6M1 (`b9e0d58`) se dejaron de leer `pes6_mesh.part[3]` y
+  `pes6_ge_mesh.part[3]`, y `ge.c` dejo de dibujar la cabeza P6M por ranuras (0 cabeza, 1 ojos,
+  2 cuencas/orejas, 3 boca). Los P6M de PES 6 PC (`pc_face.py` / `pcface.c`) siguen guardando
+  `part[3]` y usan las texturas del juego para ojos, cuencas y boca, asi que esas piezas salian
+  con el atlas de la cara (UV de plantilla) en vez de con la textura del juego: la conversion a
+  P6M no se veia como la antigua a P6M1.
+- **Arreglo:** `mesh.c` copia `pm->part[3]` en `fill_from_p6m` y en `fill_pieza_pack(K_CARA)`;
+  `faces.c` lo pasa a `pes6_ge_mesh.part`; `ge.c` vuelve a trocear `mesh_draw(..., slot)` y a
+  dibujar cada ranura (`by_part`), con la textura/UV del juego en las ranuras 1-3 y el atlas en la
+  0; `g_face_done` se reinicia al empezar cada cabeza y se guarda en `ge_rec.c`. Las cabezas P6M
+  con materiales propios (PES 2021 y packs) tienen `part[3]=0` y siguen por el camino de piezas
+  embebidas. Documento actualizado en `docs/89-motor-3d.md`.

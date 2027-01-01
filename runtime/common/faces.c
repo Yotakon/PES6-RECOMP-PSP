@@ -715,6 +715,7 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
     g.line_layer = g.ground_decal = g.bilinear = g.sky = g.ad_anim = 0;
     g.unlit = 0;
     g.hair = NULL; g.morph = m->morph; g.morph_uid = m->morph_uid;
+    memcpy(g.part, m->part, sizeof g.part);
     const pes6_ge_mesh **tail = &g.hair;
     static int pelo = -1;
     if (pelo < 0) { const char *e = getenv("PES6_PELO"); pelo = !(e && *e == '0'); }
@@ -723,7 +724,8 @@ static const pes6_ge_mesh *faces_mesh(uint32_t texaddr, int w, int h) {
         const uint32_t *hpx = pes6_mesh_texture(m->hair, &hw, &hh);
         if (hpx) {
             gh.v = m->hair->v; gh.nv = m->hair->nv; gh.idx = m->hair->idx; gh.nt = m->hair->nt;
-            gh.morph = NULL; gh.px = hpx; gh.tex_hash = hpx == m->hair->tex_px ? m->hair->tex_hash : 0; gh.tw = hw; gh.th = hh;
+            gh.morph = NULL; memset(gh.part, 0, sizeof gh.part);
+            gh.px = hpx; gh.tex_hash = hpx == m->hair->tex_px ? m->hair->tex_hash : 0; gh.tw = hw; gh.th = hh;
             gh.alpha = 1; gh.atest_ref = m->hair->atest_ref; gh.blend = m->hair->blend;
             gh.line_layer = gh.ground_decal = gh.bilinear = gh.sky = gh.ad_anim = 0;
             gh.unlit = 0;                        /* pelo iluminado como la cara: coincide con el pelo pintado del atlas */

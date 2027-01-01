@@ -266,8 +266,10 @@ la base. El balón original de la PSP (geometría de tiras sin P6M) sigue pendie
   texturas embebidas y sus morphs `gesture_*` y dibuja con la misma transformación que el GE
   (escala 1/32768 y anulación del estiramiento de Editar por tamaño medio de ejes). Las piezas
   opcionales sólo se añaden si tienen textura; cada material usa su `atest_ref` (0x80 si no
-  trae) y su `blend`. El camino P6M1 de caras (piezas `part[]` con texturas del juego) se
-  eliminó: solo se usan cabezas P6M con sus piezas y texturas embebidas. Los ojos se parten
+  trae) y su `blend`. El camino P6M1 (`.mesh`, PNG/PAM laterales) se eliminó; las cabezas P6M
+  de PES 2021/packs usan sus piezas y texturas embebidas, y las P6M de PES 6 PC conservan
+  `part[3]` para dibujar ojos/cuencas/boca con las texturas del juego (ver docs/69,
+  01/01/2027). Los ojos se parten
   por lado `z<=0`/`z>0` y su mirada se aplica por material con `render_mesh_set_material_uv`
   (`su*u + ou*dens/ref`), sin reconstruir la malla.
   `render_mesh_set_morphs` fija los 15 pesos y recalcula la malla una sola vez por cambio.

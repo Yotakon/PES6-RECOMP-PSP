@@ -141,6 +141,7 @@ typedef struct pes6_ge_mesh {
     int sky;                 /* malla de cielo P6M (0x2718): se dibuja primera, sin z-test ni z-write */
     const struct pes6_ge_mesh *hair;   /* el pelo, dibujado en el mismo sitio con su textura */
     const float *morph;      /* 15 * nv * 3 desplazamientos de los gestos, o NULL */
+    uint32_t part[3];        /* ojos, cuencas y boca: los ultimos triangulos, en ese orden */
     /* Malla con huesos (cuerpo PS2): v está en el espacio del modelo, wt da 8 pesos (128 = 1) por
      * vértice y cada tramo trae sus matrices. La mueve la GPU como a los cuerpos del juego (o la CPU
      * si no hay transformación por hardware). Triángulos, `first` y `count` van en triángulos. */
