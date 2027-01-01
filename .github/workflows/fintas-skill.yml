@@ -4,7 +4,7 @@ on:
     paths: ['tools/fintas_skill.py', 'tools/skillclip_test.c', 'tools/fintas_skill_test.sh',
             'runtime/common/skillclip.*', 'runtime/common/skillclip_debug.*',
             'runtime/common/ge.c', 'runtime/common/ge.h', 'runtime/common/ge_rec.c',
-            'runtime/common/weather.c', 'runtime/common/rules.c',
+            'runtime/common/weather.c', 'runtime/common/chara_feet.c', 'runtime/common/chara_feet.h', 'runtime/common/rules.c',
             'runtime/desktop/CMakeLists.txt', 'runtime/android/CMakeLists.txt',
             'tools/data/fintas_skill/**', 'docs/feints-calibration.md',
             'docs/95-fintas-skillclip.md', 'AGENTS.md', '.github/workflows/fintas-skill.yml']
@@ -12,7 +12,7 @@ on:
     paths: ['tools/fintas_skill.py', 'tools/skillclip_test.c', 'tools/fintas_skill_test.sh',
             'runtime/common/skillclip.*', 'runtime/common/skillclip_debug.*',
             'runtime/common/ge.c', 'runtime/common/ge.h', 'runtime/common/ge_rec.c',
-            'runtime/common/weather.c', 'runtime/common/rules.c',
+            'runtime/common/weather.c', 'runtime/common/chara_feet.c', 'runtime/common/chara_feet.h', 'runtime/common/rules.c',
             'runtime/desktop/CMakeLists.txt', 'runtime/android/CMakeLists.txt',
             'tools/data/fintas_skill/**']
 jobs:

@@ -598,35 +598,20 @@ static void wx_pose_read(int i, wx_pose *out) {
     *out = VC[i];
 }
 
-static float g_feet[PES6_CHARAS][2][16];
-/* Matrices de los tobillos (huesos 12/13) del personaje `i`, como se dibujaron la ultima vez. */
-int pes6_chara_feet(int i, float out[2][16]) {
-    if (i < 0 || i >= PES6_CHARAS || g_feet[i][0][15] == 0.0f) return 0;
-    memcpy(out, g_feet[i], sizeof g_feet[i]);
-    return 1;
-}
-
-/* model_render(model, instance, node+0x50): guarda la pose de huesos 12/13/16 del
- * personaje dueno del nodo. En PSP, instance+0x1c es el numero de huesos; el rig vivo
- * esta en RIG_STRUCT (0x089AFF10): puntero a 19 matrices 4x4 (t1_00..t1_18). */
+/* model_render(model, instance, node+0x50): guarda la pose de la boca (hueso 16) y los pies
+ * (huesos 12/13) del personaje dueno del nodo para el vaho y las salpicaduras del clima.
+ * La captura de tobillos para las fintas vive en chara_feet.c. En PSP, instance+0x1c es
+ * el numero de huesos; el rig vivo esta en RIG_STRUCT (0x089AFF10): 19 matrices 4x4. */
 void pes6_weather_model_render(uint32_t node, uint32_t instance, uint32_t matrix) {
     if (!matrix) return;
-    /* training and WIRELESS play on the pitch too: the feints need the boots there; the breath is the match's */
     const uint32_t scene = pes6_scene();
-    if (scene != PES6_SCENE_MATCH && scene != PES6_SCENE_TRAINING && scene != PES6_SCENE_WIRELESS) return;
+    if (scene != PES6_SCENE_MATCH) return;
     int idx = -1;
     for (int i = 0; i < PES6_CHARAS; i++)
         if (pes6_chara_render_node(i) == node) { idx = i; break; }
     if (idx < 0) return;
     const float *nm = (const float *)psp_mem_ptr(matrix, 64);
     if (!nm) return;
-    /* The boots, for the feints: the instance's own bone array (+0x1c), which gives them where they are on the
-     * pitch; the live rig's translations do not. */
-    const uint32_t own = instance ? psp_read32(instance + 0x1cu) : 0u;
-    const float *f12 = own ? (const float *)psp_mem_ptr(own + 12u * 64u, 64) : NULL;
-    const float *f13 = own ? (const float *)psp_mem_ptr(own + 13u * 64u, 64) : NULL;
-    if (f12 && f13) { mat4_mul_col(g_feet[idx][0], nm, f12); mat4_mul_col(g_feet[idx][1], nm, f13); }
-    if (scene != PES6_SCENE_MATCH) return;
     const uint32_t mats = psp_read32(0x089AFF10u);
     if (!mats) return;
     const float *b12 = (const float *)psp_mem_ptr(mats + 12u * 64u, 64);

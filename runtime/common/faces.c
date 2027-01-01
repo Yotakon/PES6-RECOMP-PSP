@@ -20,6 +20,7 @@
 #include "mesh.h"
 #include "pes6_game.h"
 #include "weather.h"
+#include "chara_feet.h"
 
 #include <psprecomp/cpu.h>
 #include <psprecomp/hle.h>
@@ -687,6 +688,7 @@ static void faces_model_render(void) {
     psp_orig_model_render();           /* F.current stays for the pieces drawn after it */
     /* Tras model_render el rig vivo (0x089AFF10) ya es el del personaje actual. */
     pes6_weather_model_render(mr_matrix - PES6_NODE_MATRIX, mr_instance, mr_matrix);
+    pes6_chara_feet_capture(mr_matrix - PES6_NODE_MATRIX, mr_instance, mr_matrix);
     pes6_p6mbody_capture_node(mr_matrix - PES6_NODE_MATRIX, mr_bones);
 }
 

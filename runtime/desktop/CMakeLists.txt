@@ -104,6 +104,7 @@ add_executable(pes6
     ../common/boots_import.c
     ../common/stadiums.c
     ../common/weather.c
+    ../common/chara_feet.c
     ../common/balltex.c
     ../common/ball3d.c
     ../common/net.c

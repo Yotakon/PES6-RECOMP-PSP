@@ -10,7 +10,7 @@
 
 #include "pes6_game.h"
 #include "referee.h"
-#include "weather.h"
+#include "chara_feet.h"
 #include "settings.h"
 #include "skillclip.h"
 #include "skillclip_debug.h"
@@ -1669,7 +1669,7 @@ static void flick_roll(uint32_t ball, float tx, float tz, int steps) {
 /* Up to the first key the ball rolls on the grass from where it was to the place where he grips it (the clip gives no
  * ball before that frame); then it follows the clip's keys, on his feet, until the contact frame. */
 /* The ankle bones of the man doing the move, in field units. His own drawn character (g_flick.who is the
- * same character index weather.c stores): another one stepping close must not be taken for his boots. */
+ * same character index chara_feet.c stores): another one stepping close must not be taken for his boots. */
 static int flick_ankles(float out[2][3]) {
     /* The bodies are numbered apart from the match's players: his is the one standing where he is. */
     if (g_flick.who <= 0) return 0;

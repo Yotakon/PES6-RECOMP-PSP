@@ -292,3 +292,11 @@ prueba en dispositivo Android (el overlay solo se dibuja con debug activo).
   <= DT_HIT_REACH+4 cm del balon (si esta lejos, espera sin moverlo; evita pegar el balon a
   distancia y que el lanzamiento salga de pierna/espalda); log `[skill] sole ... espera` y
   `[skill] launch_dt ball/root/target/dist` con `PES6_SKILL_DEBUG=1`.
+
+## 17. Captura de tobillos fuera de weather (01/01/2027)
+
+- `runtime/common/chara_feet.c|h`: `pes6_chara_feet_capture(node, instance, matrix)` captura
+  `node_matrix * BONE12/13` de la instancia en escenas de campo y `pes6_chara_feet()` entrega
+  las matrices en mundo PSP. `faces.c` la llama junto a `weather_model_render`; `rules.c` usa
+  `chara_feet.h`. `weather.c|h` queda solo para clima (boca/pies de vaho y salpicaduras desde
+  RIG_STRUCT). CMake desktop/Android y `.github/workflows/fintas-skill.yml` actualizados.

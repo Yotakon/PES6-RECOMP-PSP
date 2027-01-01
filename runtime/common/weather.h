@@ -21,8 +21,8 @@ int pes6_weather_winter(void);
  * (tabla[2*clima + noche] en 0x089B1754, 9581..9584). 1 = partido de noche. */
 int pes6_weather_night(void);
 /* model_render(model, instance, node+0x50): captura la boca (hueso 16) y los pies
- * (huesos 12/13) del personaje dueno del nodo para el vaho y las salpicaduras. */
-int pes6_chara_feet(int i, float out[2][16]);
+ * (huesos 12/13) del personaje dueno del nodo para el vaho y las salpicaduras del clima
+ * (la captura de tobillos para fintas esta en chara_feet.h). */
 void pes6_weather_model_render(uint32_t node, uint32_t instance, uint32_t matrix);
 
 #endif
