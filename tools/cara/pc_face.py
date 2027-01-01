@@ -28,10 +28,8 @@ sys.path.insert(0, os.path.normpath(os.path.join(os.path.dirname(os.path.abspath
 import p6m_lib as P6M  # noqa: E402
 
 
-def pc_strips(m, ib, cnt):
-    """Las tiras de la cara, cada una con sus triangulos: ojos, boca, parpados y orejas, cabeza. El
-    numero de indices de cada una esta en la tabla de la cabecera. Leidas como una sola salen
-    triangulos de mas que cruzan de un ojo a la boca."""
+def pc_strips_meta(m, ib, cnt):
+    """Tiras de la malla con los datos de su grupo (indices, vertices, triangulos) y sus triangulos."""
     k = struct.unpack_from("<H", m, ib)[0]
     ix = struct.unpack_from("<%dH" % k, m, ib + 2)
     tabla, vb = struct.unpack_from("<II", m, 0x18)[0], struct.unpack_from("<I", m, 0x10)[0]
@@ -40,48 +38,81 @@ def pc_strips(m, ib, cnt):
         hdr_end = vb
     # Grupos de vertices: 07 <m> + 4 u16 (total_tlist, vert_start, total_verts, total_f). La
     # segunda byte no siempre es 05 y el encabezado puede contener falsos 07 05 en otros datos:
-    # se elige el marcador cuyas sumas coinciden con k y cnt.
+    # se elige el marcador cuyas sumas coinciden con k y cuyos indices caen en su rango.
     hdr = m[tabla:hdr_end]
-    largos = []
+    grupos = []
     cands = sorted({hdr[j + 1] for j in range(len(hdr) - 9) if hdr[j] == 0x07 and hdr[j + 1]})
     for cand in cands:
         marker = bytes((0x07, cand))
-        ls = []
+        gs = []
         tvsum = 0
+        dentro = True
         pos = 0
+        sumtl = 0
         while True:
             f = hdr.find(marker, pos)
             if f < 0 or f + 10 > len(hdr):
                 break
-            tl, vsr, tv, _tf = struct.unpack_from("<4H", hdr, f + 2)
+            tl, vsr, tv, tf = struct.unpack_from("<4H", hdr, f + 2)
             if 0 < tl <= k and 0 < tv <= cnt and vsr + tv <= cnt:
-                ls.append(tl)
+                if any(ix[i] < vsr or ix[i] >= vsr + tv for i in range(sumtl, min(sumtl + tl, k))):
+                    dentro = False
+                gs.append((tl, tv, tf))
+                sumtl += tl
                 tvsum += tv
             pos = f + 2
-        if ls and sum(ls) == k and tvsum == cnt:
-            largos = ls
+        if gs and sumtl == k and (tvsum == cnt or dentro):
+            grupos = gs
             break
-    if not largos or sum(largos) != k:
-        largos = [k]
+    if not grupos or sum(g[0] for g in grupos) != k:
+        grupos = [(k, cnt, max(1, k - 2))]
     total = 0
-    tiras = []
-    for n in largos:
-        s = ix[total:total + n]
-        total += n
-        tiras.append([(s[i], s[i + 1], s[i + 2]) if i % 2 == 0 else (s[i + 1], s[i], s[i + 2])
-                      for i in range(n - 2) if len(set(s[i:i + 3])) == 3 and max(s[i:i + 3]) < cnt])
-    return tiras
+    salida = []
+    for tl, tv, tf in grupos:
+        s = ix[total:total + tl]
+        total += tl
+        tris = [(s[i], s[i + 1], s[i + 2]) if i % 2 == 0 else (s[i + 1], s[i], s[i + 2])
+                for i in range(tl - 2) if len(set(s[i:i + 3])) == 3 and max(s[i:i + 3]) < cnt]
+        salida.append((tl, tv, tf, tris))
+    return salida
 
 
-def piezas(P, tiras):
+def pc_strips(m, ib, cnt):
+    return [g[3] for g in pc_strips_meta(m, ib, cnt)]
+
+
+def clasificar_tiras(meta, es_cara=True):
+    """(ojos, parpados, boca, cabezas) por recuento del grupo; las caras PC cambian el orden de
+    las tiras y las de 511 vertices parten la cabeza en dos. El pelo no se clasifica."""
+    if not es_cara:
+        return None
+    ojos = parpados = boca = None
+    cabezas = []
+    for g in meta:
+        tl, tv, tf, tris = g
+        if tf > 60 or (tf >= 40 and tv < 90):
+            cabezas.append(tris)
+        elif tf >= 30:
+            parpados = tris
+        elif tf >= 9:
+            ojos = tris
+        else:
+            boca = tris
+    if ojos is None or parpados is None or boca is None or not cabezas:
+        return None
+    return ojos, parpados, boca, cabezas
+
+
+def piezas(P, meta, es_cara=True):
     """Reparte los triangulos en el orden de la malla: cabeza (atlas de la cara), ojos,
     cuencas con orejas y boca (textura que el juego pone a esa pieza). Devuelve (triangulos, (ojos, cuencas, boca))."""
-    if len(tiras) != 4:
-        return [t for s in tiras for t in s], (0, 0, 0)
-    ojos, boca, parpados, cabeza = tiras
+    cl = clasificar_tiras(meta, es_cara)
+    if cl is None:
+        return [t for g in meta for t in g[3]], (0, 0, 0)
+    ojos, parpados, boca, cabezas = cl
     # la tira de parpados trae tambien las orejas, y sus UV son las de la textura del juego (las mismas
     # que las del trozo 81 de la PSP), no las de la foto: van juntas con las cuencas
-    return cabeza + ojos + parpados + boca, (len(ojos), len(parpados), len(boca))
+    return [t for s in cabezas for t in s] + ojos + parpados + boca, (len(ojos), len(parpados), len(boca))
 
 
 # los 20 puntos (x, y, z) en los que la cara se une a la cabeza en PES 5 y en la PSP, en unidades de PC
@@ -126,7 +157,10 @@ def pc_face(path, ojos_propios=False, borde=False, cerrar=True):
     vb, ib = struct.unpack_from("<II", m, 0x10)
     cnt, stride = struct.unpack_from("<HH", m, vb + 8)
     V = np.array([struct.unpack_from("<8f", m, vb + 16 + i * stride) for i in range(cnt)], float)
-    tiras = pc_strips(m, ib, cnt)
+    meta = pc_strips_meta(m, ib, cnt)
+    gestos = pc_morphs(path)
+    es_cara = bool(gestos)
+    cl = clasificar_tiras(meta, es_cara)
     tex = None
     for o in offs[1:-1]:
         t = z[o:]
@@ -146,15 +180,15 @@ def pc_face(path, ojos_propios=False, borde=False, cerrar=True):
             im = im.resize((im.width * 512 // max(im.size), im.height * 512 // max(im.size)), Image.BOX)
         tex = np.array(im, np.uint8)
     if ojos_propios:
-        V[:, 6:8] = pintar_ojos(V[:, :3] * 16, V[:, 6:8], tiras)
-    elif len(tiras) == 4 and pc_morphs(path):   # solo caras: los dientes de la textura del juego
-        boca_psp(V, tiras[1])
-    if cerrar and pc_morphs(path):
-        cerrar_boca(V, pc_morphs(path))
+        V[:, 6:8] = pintar_ojos(V[:, :3] * 16, V[:, 6:8], cl)
+    elif cl is not None and es_cara:     # solo caras: los dientes de la textura del juego
+        boca_psp(V, cl[2])
+    if cerrar and es_cara:
+        cerrar_boca(V, gestos)
     if borde:
-        todos = [t for s in tiras for t in s]
+        todos = [t for g in meta for t in g[3]]
         print("borde: %d de 20 puntos ajustados" % ajustar_borde(V, todos))
-    T, n_piezas = piezas(V[:, :3] * 16, tiras)
+    T, n_piezas = piezas(V[:, :3] * 16, meta, es_cara)
     return V, np.array(T, np.uint32), tex, n_piezas
 
 
@@ -207,17 +241,18 @@ def suavizar_boca(V, gestos):
             for g, (iv, dv) in gestos.items()}
 
 
-def pintar_ojos(P, UV, tiras):
+def pintar_ojos(P, UV, cl):
     """El globo del ojo de PC cae en un rincon sin ojo del atlas. La foto de la cara si los trae
     pintados, siempre en el mismo sitio de la plantilla de PC: el globo pasa a mostrar ese recorte.
     No usa texturas del juego."""
-    if len(tiras) != 4:
+    if cl is None:
         return UV
+    ojos, parpados, _boca, _cabezas = cl
     # el globo y, delante de el, el trozo de parpados a la altura del ojo (en el juego lleva una
     # textura con hueco): los dos muestran el mismo recorte, o el parpado tapa el iris
-    alto = min(P[v, 1] for t in tiras[0] for v in t), max(P[v, 1] for t in tiras[0] for v in t)
-    lids = [t for t in tiras[2] if all(alto[0] - 20 <= P[v, 1] <= alto[1] + 20 and abs(P[v, 2]) < 330 for v in t)]
-    globo = sorted({v for t in tiras[0] + lids for v in t})
+    alto = min(P[v, 1] for t in ojos for v in t), max(P[v, 1] for t in ojos for v in t)
+    lids = [t for t in parpados if all(alto[0] - 20 <= P[v, 1] <= alto[1] + 20 and abs(P[v, 2]) < 330 for v in t)]
+    globo = sorted({v for t in ojos + lids for v in t})
     out = UV.copy()
     for lado, u in ((-1, 0.245), (1, 0.745)):
         ojo = [v for v in globo if P[v, 2] * lado > 0]
@@ -321,7 +356,7 @@ def main():
     ap.add_argument("--borde", action="store_true", help="ajusta el contorno a la union con la cabeza")
     ap.add_argument("--boca-pc", action="store_true", help="deja los labios separados como en el .bin")
     ap.add_argument("--sin-part3", action="store_true",
-                    help="no activa MATL.flags PART3 (P6M normal, sin ranuras del juego)")
+                    help="no escribe MOR2.part[3] (P6M normal, sin ranuras del juego)")
     ap.add_argument("--sin-pelo-p6m1", action="store_true",
                     help="no activa MATL.flags HAIR_P6M1 (pelo P6M normal, no dos pasadas)")
     a = ap.parse_args()
@@ -335,8 +370,6 @@ def main():
     idx = [int(x) for t in T for x in t]
     textures, mats, sections = [], [], []
     mat = P6M.mat_default("cara", tex=-1)
-    if not a.sin_part3:
-        mat["flags"] |= P6M.MATF_PART3
     tface = atlas_tex(tex, a.escala, a.atlas)
     if tface is not None:
         mat["tex"] = 0
@@ -377,7 +410,7 @@ def main():
             chans.append(dict(name="gesture_%d" % g, count=len(iv), flags=P6M.MORPH_POS,
                               weight=0.0, vidx=[int(v) for v in iv],
                               dv=[c * a.unit for delta in dv for c in delta]))
-        if not a.ojos_propios:
+        if not a.ojos_propios and not a.sin_part3:
             part = [int(x) for x in n_piezas]
     model = dict(vertices=verts, indices=idx, sections=sections,
                  materials=mats, textures=textures, morphs=chans, part=part,

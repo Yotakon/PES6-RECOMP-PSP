@@ -138,7 +138,7 @@ Cabecera 8 B: `"MAT1"`, `u32 nmats`. Cada material ocupa **84 B**:
 |---:|---|---|
 | 0x00 | char[32] | nombre (NUL-terminado) |
 | 0x20 | i32 | `tex` (índice en bloque TEX; -1 sin textura) |
-| 0x24 | u32 | `flags`: bits opcionales `0x100` `P6M_MATF_PART3` (cara PES 6 PC: trocear `MOR2.part[3]` por ranuras con texturas del juego) y `0x200` `P6M_MATF_HAIR_P6M1` (pelo PES 6 PC: dos pasadas P6M1); 0 = P6M normal |
+| 0x24 | u32 | `flags`: bit opcional `0x200` `P6M_MATF_HAIR_P6M1` (pelo PES 6 PC: dos pasadas P6M1). `MOR2.part[3]` se interpreta de forma nativa (troceo por ranuras) sin flags; 0 = P6M normal |
 | 0x28 | u8 | `atest`, `atest_func`, `atest_ref`, `atest_mask`, `blend`, `blend_a`, `blend_b`, `blend_eq`, `cull` (9 B) |
 | 0x31 | u8×3 | pad 0 |
 | 0x34 | f32×2 | `uv_scale` (u, v) |
@@ -165,7 +165,7 @@ Pensado para morph targets de caras (`P6MF`, 15 gestos) y blendshapes de modelos
 (formato anterior, solo deltas de posición y peso inicial 0).
 
 Cabecera 28 B: `"MOR2"`, `u32 nv` (debe igualar GEOM.nv), `u32 nmorph`,
-`u32 part[3]` (triángulos de ojos/cuencas/boca al final, como P6MF; 0 si no aplica),
+`u32 part[3]` (triángulos de ojos/cuencas/boca al final, como P6MF; 0 si no aplica; en runtime y visor un valor >0 activa el troceo P6M1 por sí solo, sin flags),
 `u32 reservado`. Cada canal (blendshape/morph target):
 
 | Tipo | Campo | Descripción |

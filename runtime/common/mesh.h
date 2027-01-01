@@ -18,7 +18,7 @@ typedef struct pes6_mesh {
     uint32_t nt;
     uint32_t part[3];    /* triángulos de ojos, cuencas y boca, al final y en ese orden (solo
                           * caras PES 6 PC: cada pieza usa la textura del juego de su trozo) */
-    int part3_on;        /* MATL.flags P6M_MATF_PART3: caras PES 6 PC con part[3] por ranuras */
+    int part3_on;        /* MOR2.part[3] > 0: cara PES 6 PC dibujada por ranuras (nativo, sin flags) */
     int hair_p6m1;       /* MATL.flags P6M_MATF_HAIR_P6M1: pelo PES 6 PC a dos pasadas */
     int id;              /* id de jugador si el nombre es <id>.p6m, si no -1 */
     int is_hair;         /* viene de hair/: no es la cabeza de nadie */

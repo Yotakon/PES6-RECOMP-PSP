@@ -3,7 +3,7 @@
 #define PES6_PCFACE_H
 
 /* Mejoras de compatibilidad PES 6 PC/P6M1 (activas por defecto; env.txt PES6_PCFACE_*=0 las apaga):
- *  PART3      escribe MATL.flags P6M_MATF_PART3 (part[3] por ranuras con texturas del juego)
+ *  PART3      escribe MOR2.part[3] (por si solo activa las ranuras P6M1 en runtime y visor)
  *  HAIR_P6M1  escribe MATL.flags P6M_MATF_HAIR_P6M1 + blend (pelo a dos pasadas como P6M1)
  *  MAP_MERGE  une cara+pelo por faces/map.txt y hair/map.txt en una sola cabeza <id>.p6m */
 enum { PES6_PCFACE_PART3 = 1u << 0,

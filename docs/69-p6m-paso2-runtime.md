@@ -1303,27 +1303,47 @@ El runtime lee todos los `.p6pak` de `assets/stadiums/` (p. ej. `stadium_00.p6pa
   `part[3]` y usan las texturas del juego para ojos, cuencas y boca, asi que esas piezas salian
   con el atlas de la cara (UV de plantilla) en vez de con la textura del juego: la conversion a
   P6M no se veia como la antigua a P6M1.
-- **Arreglo (solo caras PES 6 PC):** el conversor activa `MATL.flags` `P6M_MATF_PART3` (`0x100`,
-  cara) y `P6M_MATF_HAIR_P6M1` (`0x200`, pelo) en el P6M; `mesh.c` lee ambos flags en un unico
-  `aplicar_flags_p6m` (copia `part[3]`/`part3_on` y marca `hair_p6m1`), sin depender del texto
-  `source`. `faces.c` pasa `part` a `pes6_ge_mesh.part` solo si `part3_on`; `ge.c` trocea
-  `mesh_draw(..., slot)` y dibuja cada ranura (`by_part`) con la textura/UV del juego en 1-3 y
-  el atlas en 0; `g_face_done` se reinicia al empezar cada cabeza y se guarda en `ge_rec.c`.
-  Sin flags (todo el P6M existente: PES 2021, packs y caras PC antiguas) no cambia nada.
+- **Arreglo (solo caras PES 6 PC):** `MOR2.part[3]` se lee de forma nativa: si suma > 0,
+  `mesh.c` (`aplicar_compat_p6m`) copia `part[3]`/`part3_on` sin necesitar `MATL.flags`; el
+  unico flag opcional es `P6M_MATF_HAIR_P6M1` (`0x200`) para el pelo. `faces.c` pasa `part` a
+  `pes6_ge_mesh.part` si `part3_on`; `ge.c` trocea `mesh_draw(..., slot)` y dibuja cada ranura
+  (`by_part`) con la textura/UV del juego en 1-3 y el atlas en 0; `g_face_done` se reinicia al
+  empezar cada cabeza y se guarda en `ge_rec.c`. Sin `part[3]` (PES 2021 y packs) no cambia nada.
 - **Opciones activables:** `pcface.c` centraliza `pes6_pcface_opciones()`:
-  `PES6_PCFACE_PART3`, `PES6_PCFACE_HAIR_P6M1` y `PES6_PCFACE_MAP_MERGE` activas por defecto;
-  en `env.txt` `PES6_PCFACE_PART3=0`, `PES6_PCFACE_PELO_P6M1=0` o `PES6_PCFACE_FUSION=0` las
-  apagan y dejan el P6M normal. En Python: `pc_face.py --sin-part3` / `--sin-pelo-p6m1`.
-  Hay que reconvertir las caras/pelos PES 6 PC para que lleven los flags.
+  `PES6_PCFACE_PART3` (escribe o pone a 0 `MOR2.part[3]`), `PES6_PCFACE_HAIR_P6M1` y
+  `PES6_PCFACE_MAP_MERGE` activas por defecto; en `env.txt` `PES6_PCFACE_PART3=0`,
+  `PES6_PCFACE_PELO_P6M1=0` o `PES6_PCFACE_FUSION=0` las apagan y dejan el P6M normal. En
+  Python: `pc_face.py --sin-part3` / `--sin-pelo-p6m1`.
+- **Conversion de caras PC:** `pc_face.py` y `pcface.c` clasifican las tiras por sus recuentos
+  de grupo (cabeza en 1 o 2 tiras, ojos 12, parpados 52, boca 8) en vez de por posicion; los
+  `.bin` de 511 vertices (cabeza en dos tiras, p. ej. Djemba-Djemba) y los de orden
+  cabeza-primero (Gresko, Teale, Radzinski) ya dan `part[3]=(12,52,8)`. El pelo no se reordena
+  ni se trocea.
 
 ### Pelo PES 6 PC como P6M1 y fusion cara+pelo con map.txt (01/01/2027)
 
-- **Pelo:** la pieza `pelo` con `P6M_MATF_HAIR_P6M1` fuerza en `faces.c` `atest_ref=0` y
-  `blend=1`, y `ge.c` hace dos pasadas (`0xE0` solido con Z y `0x04` mezclado sin Z) como P6M1;
-  el pelo P6M sin flag conserva su `atest_ref`/`blend` (PES 2021 en un pase). El conversor de la
-  app convierte tambien el pelo suelto como material `pelo` (`0x9002`) con el flag.
+- **Pelo:** la pieza `pelo` de una cabeza con `part[3]` (o con `P6M_MATF_HAIR_P6M1`) fuerza en
+  `faces.c` `atest_ref=0` y `blend=1`, y `ge.c` hace dos pasadas (`0xE0` solido con Z y `0x04`
+  mezclado sin Z) como P6M1; el pelo P6M de PES 2021 conserva su `atest_ref`/`blend` (un pase).
+  El conversor de la app convierte tambien el pelo suelto como material `pelo` (`0x9002`).
+- **Visor:** `p6m_view.c` lee `MOR2.part[3]` nativo y proyecta los vertices de ojos/parpados/boca
+  sobre la piel de la cabeza para tomar la UV de la foto del atlas; asi muestra los ojos y la
+  boca pintados en vez de dejarlos sin ojos, sin flags ni texturas externas.
 - **Fusion por mapas:** `assetconv.c` empareja el `map.txt` de caras con el de pelo hermano
   (`faces/map.txt` + `hair/map.txt`) o con el subdirectorio `hair` de la carpeta de entrada
   (tambien si se elige directamente `faces` o una raiz con `map.txt` y `hair/map.txt`), sin
   distinguir mayusculas/minusculas, y emite un unico `<id>.p6m` por jugador con `cara`+`pelo`.
-  El pelo que falta o no se lee no descarta la cara (`solo cara (pelo no leido)`).
+  Si el jugador no tiene linea en `hair/map.txt` (o el pelo no se lee), se convierte **solo la
+  cara** (`solo cara` / `solo cara (pelo no leido)`), sin material `pelo`.
+- **Cara sola:** `pcface.c` (`write_p6m`) escribe siempre el material de la cara como `cara` en
+  el nodo `0x9001`, tambien cuando no hay pelo; antes la cara sola salia como `default` en el
+  nodo 8, que el visor no reconocia como cabeza. Conserva los 15 gestos y `MOR2.part[3]`.
+  Probado con el conversor real sobre un GDB reducido: 1496 (con linea en `hair/map.txt`) da
+  `cara`+`pelo` y 9999 (sin linea de pelo) da solo `cara` (`0x9001`, `part=[12,52,8]`).
+- **Pelo danado en el GDB de Descargas (01/01/2027):** en `Download/GDB/hair/EPL/` los pelos de
+  `AngelJuanPablo.bin` (id 1496), `Henri Camara.bin` y `SibierskiAntoineH.bin` traen la misma
+  textura 128x64 (`4f6a052e...`): un atlas con ojo/piel, no pelo; su mip 64x32
+  (`50634c91...`, tambien en `TealeGary.bin`) si es pelo oscuro. No es detectable por el
+  formato (los `.bin` de pelo no traen nombre ni bandera de textura) y 1496 si figura en
+  `hair/map.txt` (linea 1184); para dejarle solo la cara hay que quitar su linea del mapa o
+  ignorar ese pelo en la conversion. El resto de `.bin` de pelo (384 pares) son normales.

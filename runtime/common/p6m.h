@@ -38,8 +38,7 @@ enum { P6M_OPT_DEDUP_VERTS = 1u << 0,
 
 /* MATL.flags: capacidades opcionales por material (0 en el P6M normal; el resto de bits se
  * ignoran). Activan el aspecto P6M1 solo en las mallas que las llevan. */
-enum { P6M_MATF_PART3 = 1u << 8,       /* cara PES 6 PC: partir MOR2.part[3] con texturas del juego */
-       P6M_MATF_HAIR_P6M1 = 1u << 9 };  /* pelo PES 6 PC: dos pasadas 0xE0/0x04 como P6M1 */
+enum { P6M_MATF_HAIR_P6M1 = 1u << 9 };  /* pelo PES 6 PC: dos pasadas 0xE0/0x04 como P6M1 */
 
 /* Canales opcionales de un morph/blendshape (MOR2). Posicion siempre presente;
  * normales y UVs opcionales por canal. */

@@ -165,7 +165,7 @@ static int pc_load(const char *path, pcmodel *m) {
      * elige el marcador que cumple sum(total_tlist) == k y sum(total_verts) == nv. Un falso
      * positivo hacia que nl != 4 y la cara entera se dibujara con el atlas (sin las texturas del
      * juego para ojos, boca y orejas). */
-    uint32_t largo[8], nl = 0;
+    uint32_t largo[8], tira_tv[8], tira_tf[8], nl = 0;
     {
         size_t hdr_end = r32(p + 4);
         if (hdr_end > len || hdr_end > vb || tabla >= hdr_end) hdr_end = vb;
@@ -174,23 +174,29 @@ static int pc_load(const char *path, pcmodel *m) {
             const uint8_t m = p[pos + 1];
             if (p[pos] != 0x07 || !m || tried[m]) continue;
             tried[m] = 1;
-            uint32_t tmp_l[8], n = 0, sum_tl = 0, sum_tv = 0;
+            uint32_t tmp_l[8], tmp_v[8], tmp_f[8], n = 0, sum_tl = 0, sum_tv = 0;
             int dentro = 1;                 /* cada grupo usa solo vertices de su rango */
             for (size_t q = tabla; q + 10 <= hdr_end && n < 8; q++) {
                 if (p[q] != 0x07 || p[q + 1] != m) continue;
-                const uint32_t tl = r16(p + q + 2), vsr = r16(p + q + 4), tv = r16(p + q + 6);
+                const uint32_t tl = r16(p + q + 2), vsr = r16(p + q + 4), tv = r16(p + q + 6), tf = r16(p + q + 8);
                 if (tl && tl <= k && tv && vsr + tv <= nv) {
                     for (uint32_t i = sum_tl; i < sum_tl + tl && i < k; i++)
                         if (ix[i] < vsr || ix[i] >= vsr + tv) dentro = 0;
-                    tmp_l[n++] = tl; sum_tl += tl; sum_tv += tv;
+                    tmp_l[n] = tl; tmp_v[n] = tv; tmp_f[n] = tf; n++;
+                    sum_tl += tl; sum_tv += tv;
                     q += 9;
                 }
             }
             /* en muchos pelos los grupos comparten vertices: ahi las sumas de tv pasan de nv */
-            if (n && sum_tl == k && (sum_tv == nv || dentro)) { memcpy(largo, tmp_l, n * sizeof *largo); nl = n; }
+            if (n && sum_tl == k && (sum_tv == nv || dentro)) {
+                memcpy(largo, tmp_l, n * sizeof *largo);
+                memcpy(tira_tv, tmp_v, n * sizeof *tira_tv);
+                memcpy(tira_tf, tmp_f, n * sizeof *tira_tf);
+                nl = n;
+            }
         }
     }
-    if (!nl) { nl = 1; largo[0] = k; }
+    if (!nl) { nl = 1; largo[0] = k; tira_tv[0] = nv; tira_tf[0] = (k > 2) ? k - 2 : 1; }
 
     /* 15 gestos detras de los vertices */
     const size_t base = (size_t)vb + 16 + (size_t)nv * stride;
@@ -208,7 +214,10 @@ static int pc_load(const char *path, pcmodel *m) {
         }
     }
 
-    /* triangulos por tira, y el orden de la malla: cabeza, ojos, parpados con orejas, boca */
+    /* triangulos por tira, y el orden de la malla: cabeza, ojos, parpados con orejas, boca.
+     * Las caras PC vienen en varios ordenes (y con la cabeza partida en dos tiras en las de
+     * 511 vertices): cada tira se reconoce por su recuento de triangulos/vertices, no por su
+     * posicion. El pelo no se reordena ni se trocea: sus tiras son arbitrarias. */
     uint32_t first[8], count[8], nt = 0, *tmp = malloc((size_t)k * 3 * sizeof *tmp);
     if (!tmp) goto end;
     for (uint32_t s = 0, at = 0; s < nl; at += largo[s], s++) {
@@ -222,30 +231,46 @@ static int pc_load(const char *path, pcmodel *m) {
         count[s] = nt - first[s];
     }
     m->nt = nt;
-    if (nl == 4) {
-        static const int orden[4] = { 3, 0, 2, 1 };      /* cabeza, ojos, parpados, boca */
-        uint32_t w = 0;
-        for (int s = 0; s < 4; s++) {
-            memcpy(m->idx + 3 * (size_t)w, tmp + 3 * (size_t)first[orden[s]], (size_t)count[orden[s]] * 12);
-            w += count[orden[s]];
+    {
+        int ojos = -1, parpados = -1, boca = -1, cabezas[8], ncab = 0;
+        if (m->morph) {                 /* las caras PC traen los 15 gestos; el pelo no */
+            for (uint32_t s = 0; s < nl; s++) {
+                const uint32_t tv = tira_tv[s], tf = tira_tf[s];
+                if (tf > 60 || (tf >= 40 && tv < 90)) cabezas[ncab++] = (int)s;       /* cabeza (1 o 2 tiras) */
+                else if (tf >= 30) parpados = (int)s;
+                else if (tf >= 9) ojos = (int)s;
+                else boca = (int)s;
+            }
         }
-        m->part[0] = count[0]; m->part[1] = count[2]; m->part[2] = count[1];
-        /* los dientes: las cuatro UV que la textura de la PSP tiene en otro sitio */
-        static const float D[4][4] = { { .7856f, .884f, .6328125f, .671875f }, { .8336f, .884f, .71875f, .671875f },
-                                       { .7872f, .9592f, .64453125f, .828125f }, { .8376f, .9592f, .71484375f, .828125f } };
-        uint8_t *hecho = m->morph ? calloc(nv, 1) : NULL;          /* solo caras */
-        for (uint32_t i = 3 * first[1]; hecho && i < 3 * (first[1] + count[1]); i++) {
-            const uint32_t v = tmp[i];
-            if (hecho[v]) continue;
-            hecho[v] = 1;
-            float *uv = m->v + 8 * (size_t)v + 6;
-            const float u0 = uv[0], v0 = uv[1];
-            for (int d = 0; d < 4; d++)
-                if (fabsf(u0 - D[d][0]) <= 1.5f / 256 && fabsf(v0 - D[d][1]) <= 1.5f / 256) { uv[0] = D[d][2]; uv[1] = D[d][3]; }
+        if (ojos >= 0 && parpados >= 0 && boca >= 0 && ncab > 0) {
+            uint32_t w = 0;
+            for (int k = 0; k < ncab; k++) {
+                memcpy(m->idx + 3 * (size_t)w, tmp + 3 * (size_t)first[cabezas[k]], (size_t)count[cabezas[k]] * 12);
+                w += count[cabezas[k]];
+            }
+            const int orden[3] = { ojos, parpados, boca };
+            for (int k = 0; k < 3; k++) {
+                memcpy(m->idx + 3 * (size_t)w, tmp + 3 * (size_t)first[orden[k]], (size_t)count[orden[k]] * 12);
+                w += count[orden[k]];
+            }
+            m->part[0] = count[ojos]; m->part[1] = count[parpados]; m->part[2] = count[boca];
+            /* los dientes: las cuatro UV que la textura de la PSP tiene en otro sitio */
+            static const float D[4][4] = { { .7856f, .884f, .6328125f, .671875f }, { .8336f, .884f, .71875f, .671875f },
+                                           { .7872f, .9592f, .64453125f, .828125f }, { .8376f, .9592f, .71484375f, .828125f } };
+            uint8_t *hecho = calloc(nv, 1);
+            for (uint32_t i = 3 * first[boca]; hecho && i < 3 * (first[boca] + count[boca]); i++) {
+                const uint32_t v = tmp[i];
+                if (hecho[v]) continue;
+                hecho[v] = 1;
+                float *uv = m->v + 8 * (size_t)v + 6;
+                const float u0 = uv[0], v0 = uv[1];
+                for (int d = 0; d < 4; d++)
+                    if (fabsf(u0 - D[d][0]) <= 1.5f / 256 && fabsf(v0 - D[d][1]) <= 1.5f / 256) { uv[0] = D[d][2]; uv[1] = D[d][3]; }
+            }
+            free(hecho);
+        } else {
+            memcpy(m->idx, tmp, (size_t)nt * 12);
         }
-        free(hecho);
-    } else {
-        memcpy(m->idx, tmp, (size_t)nt * 12);
     }
     free(tmp);
 
@@ -327,13 +352,9 @@ static int add_piece(p6m_model *M, const pcmodel *m, const char *mat_name, uint3
     p6m_mat_default(&mat);
     snprintf(mat.name, sizeof mat.name, "%s", mat_name);
     const unsigned op = pes6_pcface_opciones();
-    if (node == 0x9002) {
-        if (op & PES6_PCFACE_HAIR_P6M1) {
-            mat.flags |= P6M_MATF_HAIR_P6M1;
-            mat.blend = 1;                  /* pelo P6M1: dos pasadas en ge.c */
-        }
-    } else if (op & PES6_PCFACE_PART3) {
-        mat.flags |= P6M_MATF_PART3;        /* cara PES 6 PC: part[3] por ranuras */
+    if (node == 0x9002 && (op & PES6_PCFACE_HAIR_P6M1)) {
+        mat.flags |= P6M_MATF_HAIR_P6M1;
+        mat.blend = 1;                      /* pelo P6M1: dos pasadas en ge.c */
     }
     int aw = 0, ah = 0;
     uint32_t *atlas = make_atlas(m, &aw, &ah);
@@ -361,15 +382,19 @@ static int write_p6m(const char *stem, const pcmodel *m, const pcmodel *hair, in
     M.weights = calloc(nv, 4);
     M.idx = malloc(nt * 3 * sizeof(uint32_t));
     M.sec = calloc(2, sizeof(p6m_section));
-    const char *mname = hair || is_hair ? (is_hair ? "pelo" : "cara") : "default";
-    const uint32_t mnode = hair || is_hair ? (is_hair ? 0x9002 : 0x9001) : 8;
+    /* La cara sola (sin pelo en hair/map.txt o sin pelo legible) sigue siendo material "cara"
+     * en la ranura 0x9001, igual que con pelo: asi el visor y el runtime la reconocen como cara. */
+    const char *mname = is_hair ? "pelo" : "cara";
+    const uint32_t mnode = is_hair ? 0x9002u : 0x9001u;
     if (!M.pos || !M.nrm || !M.uv || !M.rgba || !M.joints || !M.weights || !M.idx || !M.sec ||
         !add_piece(&M, m, mname, mnode) ||
         (hair && !add_piece(&M, hair, "pelo", 0x9002))) {
         p6m_model_free(&M); return 0;
     }
     if (m->morph) {                     /* los gestos son solo de la cara (sus vertices van primero) */
-        M.part[0] = m->part[0]; M.part[1] = m->part[1]; M.part[2] = m->part[2];
+        if (pes6_pcface_opciones() & PES6_PCFACE_PART3) {
+            M.part[0] = m->part[0]; M.part[1] = m->part[1]; M.part[2] = m->part[2];
+        }
         M.morph = calloc(MORPHS, sizeof(p6m_morph_chan));
         if (M.morph) {
             for (int g = 0; g < MORPHS; g++) {

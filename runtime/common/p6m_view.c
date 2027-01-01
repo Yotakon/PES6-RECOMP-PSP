@@ -116,6 +116,84 @@ static int model_is_head(const p6m_model *m) {
     return 0;
 }
 
+/* P6M con MOR2.part[3] (caras PES 6 PC): ojos, parpados y boca usan en el juego las texturas
+ * del juego, pero el visor solo tiene el atlas de la foto. Se proyecta cada vertice de esas
+ * piezas sobre la piel de la cabeza y se toma su UV: asi muestran ojos/boca pintados en la foto
+ * en vez de quedar sin ojos. No usa flags ni texturas externas. */
+static int uv_pieza_sobre_cabeza(const p6m_model *m, uint32_t a, uint32_t b,
+                                 float *uv2, uint8_t *marca) {
+    for (uint32_t t = a; t < b; t++) {
+        for (int k = 0; k < 3; k++) {
+            const uint32_t vi = m->idx[3 * t + k];
+            if (vi >= m->nv || marca[vi]) continue;
+            const float *v = m->pos + 3 * vi;
+            float best = 1e30f, bu = uv2[2 * vi], bv = uv2[2 * vi + 1];
+            for (uint32_t h = 0; h < a; h++) {
+                const uint32_t ia = m->idx[3 * h], ib = m->idx[3 * h + 1], ic = m->idx[3 * h + 2];
+                if (ia >= m->nv || ib >= m->nv || ic >= m->nv) continue;
+                const float *A = m->pos + 3 * ia, *B = m->pos + 3 * ib, *C = m->pos + 3 * ic;
+                const float ab[3] = { B[0]-A[0], B[1]-A[1], B[2]-A[2] };
+                const float ac[3] = { C[0]-A[0], C[1]-A[1], C[2]-A[2] };
+                const float ap[3] = { v[0]-A[0], v[1]-A[1], v[2]-A[2] };
+                const float d1 = ab[0]*ap[0]+ab[1]*ap[1]+ab[2]*ap[2];
+                const float d2 = ac[0]*ap[0]+ac[1]*ap[1]+ac[2]*ap[2];
+                const float dot = ab[0]*ac[0]+ab[1]*ac[1]+ab[2]*ac[2];
+                const float bb = ab[0]*ab[0]+ab[1]*ab[1]+ab[2]*ab[2];
+                const float cc = ac[0]*ac[0]+ac[1]*ac[1]+ac[2]*ac[2];
+                float den = bb*cc - dot*dot;
+                if (den < 1e-9f) den = 1e-9f;
+                float s = (cc*d1 - dot*d2) / den, t = (bb*d2 - dot*d1) / den;
+                if (s < 0) s = 0; else if (s > 1) s = 1;
+                if (t < 0) t = 0; else if (t > 1) t = 1;
+                if (s + t > 1) { const float over = s + t - 1; s -= over * 0.5f; t -= over * 0.5f; }
+                const float px = A[0] + ab[0]*s + ac[0]*t;
+                const float py = A[1] + ab[1]*s + ac[1]*t;
+                const float pz = A[2] + ab[2]*s + ac[2]*t;
+                const float dx = px-v[0], dy = py-v[1], dz = pz-v[2];
+                const float dd = dx*dx + dy*dy + dz*dz;
+                if (dd < best) {
+                    best = dd;
+                    const float w0 = 1.0f - s - t;
+                    bu = w0 * m->uv[2 * ia]     + s * m->uv[2 * ib]     + t * m->uv[2 * ic];
+                    bv = w0 * m->uv[2 * ia + 1] + s * m->uv[2 * ib + 1] + t * m->uv[2 * ic + 1];
+                }
+            }
+            uv2[2 * vi] = bu; uv2[2 * vi + 1] = bv;
+            marca[vi] = 1;
+        }
+    }
+    return 1;
+}
+
+static float *uv_cabeza_piezas(const p6m_model *m) {
+    const uint32_t parts = m->part[0] + m->part[1] + m->part[2];
+    if (!m->uv || !m->idx || !parts || parts > m->nt) return NULL;
+    const p6m_section *fs = NULL;
+    for (uint32_t i = 0; i < m->nsec; i++)
+        if (m->sec[i].first_index == 0 && m->sec[i].index_count >= parts * 3) { fs = &m->sec[i]; break; }
+    if (!fs) return NULL;
+    const uint32_t face_nt = fs->index_count / 3;
+    if (parts > face_nt) return NULL;
+    const uint32_t piezas = face_nt - parts, total = piezas + parts;
+    float *uv2 = malloc((size_t)m->nv * 2 * sizeof(float));
+    uint8_t *marca = calloc(m->nv, 1);
+    if (!uv2 || !marca) { free(uv2); free(marca); return NULL; }
+    memcpy(uv2, m->uv, (size_t)m->nv * 2 * sizeof(float));
+    for (uint32_t t = 0; t < piezas; t++)
+        for (int k = 0; k < 3; k++) {
+            const uint32_t vi = m->idx[3 * t + k];
+            if (vi < m->nv) marca[vi] = 1;
+        }
+    uint32_t a = piezas;
+    for (int p = 0; p < 3; p++) {
+        const uint32_t b = a + m->part[p];
+        if (b <= total) uv_pieza_sobre_cabeza(m, a, b, uv2, marca);
+        a = b;
+    }
+    free(marca);
+    return uv2;
+}
+
 /* Aplica animacion/reposo y devuelve posiciones/normales transformadas para el modelo. */
 static int make_pose(const p6m_model *m, const p6m_view *v, float **out_pos, float **out_nrm, float **out_skin) {
     const uint32_t nv = m->nv;
@@ -246,6 +324,7 @@ void p6m_view_render(const p6m_model *m, const p6m_view *view, uint32_t *px, int
     vtx *vv = calloc(m->nv, sizeof *vv);
     if (!vv) { free(zb); free(ppos); free(pnrm); free(skin); return; }
     float panx = view->panx * rad, pany = view->pany * rad;
+    float *uv_piezas = uv_cabeza_piezas(m);
     for (uint32_t i = 0; i < m->nv; i++) {
         float x = ppos[3*i] - cx, y = ppos[3*i+1] - cy, z = ppos[3*i+2] - cz;
         float x1 = x * cyaw + z * syaw, z1 = -x * syaw + z * cyaw;
@@ -257,7 +336,8 @@ void p6m_view_render(const p6m_model *m, const p6m_view *view, uint32_t *px, int
         float ny1 = ny * cp - nz1 * sp, nz2 = ny * sp + nz1 * cp;
         vv[i].x = vx; vv[i].y = vy; vv[i].z = vz; vv[i].w = 1;
         vv[i].nx = nx1; vv[i].ny = ny1; vv[i].nz = nz2;
-        vv[i].u = m->uv ? m->uv[2*i] : 0; vv[i].v = m->uv ? m->uv[2*i+1] : 0;
+        const float *uv = uv_piezas && uv_piezas[2*i] >= 0.0f ? uv_piezas + 2*i : (m->uv ? m->uv + 2*i : NULL);
+        vv[i].u = uv ? uv[0] : 0; vv[i].v = uv ? uv[1] : 0;
         vv[i].col = m->rgba ? rgba(m->rgba[4*i], m->rgba[4*i+1], m->rgba[4*i+2], m->rgba[4*i+3]) : 0xFFFFFFFFu;
     }
     /* proyeccion a pantalla */
@@ -434,5 +514,5 @@ void p6m_view_render(const p6m_model *m, const p6m_view *view, uint32_t *px, int
             }
         }
     }
-    free(vv); free(zb); free(ppos); free(pnrm); free(skin);
+    free(uv_piezas); free(vv); free(zb); free(ppos); free(pnrm); free(skin);
 }
