@@ -1,4 +1,14 @@
-# 86 — Cómo arma PES 2021 una finta
+# 87 — Cómo arma PES 2021 una finta
+
+> **Unidades de cuadro (resolución de la contradicción 30/60 Hz):** los datos crudos de PES 2021 en
+> `data/pes2021_fintas*.json` (`cuadro` de `hit_data`, `cuadros`, `blend_start`) están a **30 Hz**.
+> El runtime del port (`runtime/common/rules.c`: `g_moves`, `last`, `exit`, `contact`, `touch`,
+> `blend`, `plant`, `settle`, `from`), las tablas privadas `.root/.ball/.foot` y los manifiestos
+> `SkillClipSpec` trabajan a **60 Hz**: los cuadros de PES 2021 se multiplican por 2
+> (p. ej. `feintrun_doubletouch_3_3_000_y0_in_in_ver21`: toques 10→17 a 30 Hz = 20→34 a 60 Hz).
+> Las claves `.mot` van a **15 Hz** en segundos (`motionFps=15`) y se interpolan a 60 Hz; la física
+> del balón (`0x140876360`, §12.2) integra a 1/60 s. En este documento lo marcado `(60 Hz)` ya está
+> convertido; las tablas de §12.1 son crudas de PES 2021 (30 Hz).
 
 Lectura estática de `PES2021.exe` (PE64, base `0x140000000`) con Ghidra 11.2. Las direcciones valen solo para ese ejecutable. Tablas completas: `data/pes2021_fintas_tablas.md` y `data/pes2021_fintas.json`.
 
@@ -178,10 +188,10 @@ si espejo: v.x = −v.x
 `balón[i]` es la posición del balón del toque i (`0x1406aff90`). Doble toque, escala 1, con los datos de
 `data/pes2021_fintas_balon.json` (x lateral, z al frente):
 
-| Variante | Cuadros de los toques | Desplazamiento (cm) | Distancia |
-|---|---|---|---|
-| En carrera | 10 → 17 | x 114,30; z 116,52 | 163,2 cm |
-| Salto seco | 10 → 22 | x 165,50; z 38,18 | 169,9 cm |
+| Variante | Cuadros de los toques (PES 2021, 30 Hz) | 60 Hz (port) | Desplazamiento (cm) | Distancia |
+|---|---|---|---|---|
+| En carrera | 10 → 17 | 20 → 34 | x 114,30; z 116,52 | 163,2 cm |
+| Salto seco | 10 → 22 | 20 → 44 | x 165,50; z 38,18 | 169,9 cm |
 
 ### 12.2 Del último toque a la velocidad del balón (leído con Ghidra)
 
@@ -319,7 +329,7 @@ la finta no ve R1.
 
 ## Sombrero atrás (`feint_sombreroflick_meialua_0_3_180`, id 9910)
 
-- Toques en los cuadros 15 (balón z 51,8 cm, y 11,6) y 25 (z 140,5, y 69,5). Giro de 180° entre 28 y 45; `end_move_angle` -175,1; `blend_start` 56; fin 66; recorrido final z -3,1 m, x 0,59 m.
+- Toques en los cuadros 15 (balón z 51,8 cm, y 11,6) y 25 (z 140,5, y 69,5), `blend_start` 56 y fin 66: todos crudos de PES 2021 a 30 Hz (60 Hz: 30, 50, 112 y 132). Giro de 180° entre 28 y 45; `end_move_angle` -175,1; recorrido final z -3,1 m, x 0,59 m.
 - El port aún da al último toque la altura del arcoíris en carrera y su caída 1,2 m por delante: no son de esta jugada.
 - Último toque en PES 2021 (`0x1407d29a0` -> `0x1407bd430`): ángulo, distancia (vectores de la animación de regate x factor por atributo 0x18 y azar) y cuadros (atributos y lo que queda de animación). Rama 5B/5C: base 45°. Falta confirmar que esta variante usa 5B/5C y extraer los vectores de regate.
 
@@ -372,7 +382,7 @@ Portado (decisión del usuario, 2026-12-23): `flick_sombrero` en `runtime/common
 
 - Requisitos (decisión del usuario): sombrero atrás, Precisión de regate y Técnica ≥ 75; arcoíris, Precisión de regate, Velocidad de regate y Técnica ≥ 80, con la especial (rainbowflick, parado) desde Técnica 90. Sin lista de jugadores.
 - Sombrero: Técnica 75..79: siempre falla (rama de la primera tirada). 80..89: siempre sale, variante normal. ≥ 90: siempre sale, variante 7F/80. El port no sortea el resultado (decisión del usuario).
-- El mismo último toque (misma distancia: animación 590, a balón parado) lo usan los dos arcoíris parados: normal factor 1,2 y 45°, especial (rainbowflick) 1,2 y 56°. El arcoíris en carrera (`feintrun_heellift_3_3_000`: golpes 20 y 30, `blend_start` 38, recorrido tras el golpe −5,6 / 41,7 cm) usa el mismo último toque (1,2 y 45°) y el mismo regate 590, con R1 o sin él: la rama 5B/5C/7F/80 de `0x1407d29a0` pasa a `0x1407bd430` la velocidad fija 0,55. Con el de esprint 4286 (probado antes) el balón caía a unos 20 m en vez de 11. El giro del balón es el de PES 2021 (2 vueltas/s, `0x14086c100`). Protección del balón (`+0x67`) hasta que la predicción del juego (224 pasos) lo pone de nuevo en el césped: con solo N, el cuerpo o la carrera del jugador lo alcanzaban al bajar (7226 → 11774 de velocidad). El arcoíris parado reproduce ahora el clip entero (salida en el cuadro 62, antes 44): con el corte, el jugador volvía a jugar el balón antes de que lo sobrepasara.
+- El mismo último toque (misma distancia: animación 590, a balón parado) lo usan los dos arcoíris parados: normal factor 1,2 y 45°, especial (rainbowflick) 1,2 y 56°. El arcoíris en carrera (`feintrun_heellift_3_3_000`: golpes 20 y 30, `blend_start` 38 y salida 52 a 60 Hz; crudos 10, 15, 19 y 26 a 30 Hz; recorrido tras el golpe −5,6 / 41,7 cm) usa el mismo último toque (1,2 y 45°) y el mismo regate 590, con R1 o sin él: la rama 5B/5C/7F/80 de `0x1407d29a0` pasa a `0x1407bd430` la velocidad fija 0,55. Con el de esprint 4286 (probado antes) el balón caía a unos 20 m en vez de 11. El giro del balón es el de PES 2021 (2 vueltas/s, `0x14086c100`). Protección del balón (`+0x67`) hasta que la predicción del juego (224 pasos) lo pone de nuevo en el césped: con solo N, el cuerpo o la carrera del jugador lo alcanzaban al bajar (7226 → 11774 de velocidad). El arcoíris parado reproduce ahora el clip entero (salida en el cuadro 62 a 60 Hz, antes 44): con el corte, el jugador volvía a jugar el balón antes de que lo sobrepasara.
 - El ruido de ángulo y fuerza es el de PES 2021, con la Técnica; el azar es `rand_below` del juego.
 - Distancia: animación 590 (raíz final − raíz en el toque, balón en el toque, largo × factor). Vuelo: física del port, con el ángulo de PES 2021.
 - Altura: PES 2021 usa escala = cm / 180 (`0x1406eb210`); en PES 6, ficha de la base `+0x58 & 0x3F` + 148. La escala entera va al balón en el toque; la limitada a 0,9166..1,0833, al resto.
@@ -421,7 +431,7 @@ Pendiente: toque de taco intermedio (PES 2021: 5,28 m/s arriba, 1,44 m/s al fren
   tipo 2 = 0 / 0,15 / 0,30 / 0,51 / 0,51.
 - Nivel (`0x140a76020`): según la velocidad pedida, umbrales 0,05 / 8 / 13,5 / 22. Solo el nivel 4 (esprint) pasa de 0,7.
 - Portado (`flick_dt_touch`): factor 1,3 (1,1 con R1), regate 590, o la animación 4286 con R1
-  (golpe en el cuadro 10: raíz −7,992 / 236,401, balón −17,161 / 296,08; registro 4269 de `HitData.bin`).
+  (golpe en el cuadro 10 a 30 Hz = 20 a 60 Hz: raíz −7,992 / 236,401, balón −17,161 / 296,08; registro 4269 de `HitData.bin`).
 - Clips (blend_start a 60 Hz; recorrido tras el último golpe en cm, x/z): recta 64, 43,1/243,8;
   en ángulo 70, 145,5/117,1; salto seco 74, 53,5/153,5.
 - Salida (`flick_regate_start`): la finta mueve al jugador escribiendo su posición y la velocidad del juego
@@ -591,7 +601,7 @@ en privado, y se copian a `assets/animations/feints/` en la carpeta del juego.
 
 - Síntomas del usuario en la previa v2: la normal pasaba el balón entre los pies, la inversa parecía reproducir una trayectoria que le quitaba movimiento al balón, y la diagonal no hacía bien la finta ni el uso del balón. La causa era que el segundo toque seguía siendo `flick_roll` a un destino calculado con la raíz/restos del clip: reescribía la velocidad del balón para hacerlo llegar a un punto, en vez de golpearlo.
 - **Primer toque:** `flick_roll` sigue llevando el balón rodando desde su posición al último key `.ball` (donde lo espera la otra bota) y `flick_dt_met` (`0x08E358F8` no lo protege) espera a que la punta de esa bota esté a ≤14 cm. Para que el balón cruce por delante de las botas y no entre las piernas, la raíz retrocede 0,35 m con una meseta suave entre el primer y el segundo key (vuelve a 0 en el segundo). En la diagonal ese primer vuelo va protegido (`+0x67 = pasos`) porque su trazado cruza la carrera del propio cuerpo y el control del juego lo cortaba; al segundo toque se limpia. Normal e inversa no lo protegen: el rival puede robarlo entre ambos toques.
-- **Segundo toque:** al cumplirse `flick_dt_met` se guarda la velocidad horizontal real de los tobillos del propio personaje (`flick_track_feet` con `pes6_chara_feet`, un paso) y se aplica un golpe rodante con `flick_kick`: dirección = velocidad horizontal del pie que llega (`g_flick.grip` = pie que salió primero; el otro es el que golpea), velocidad = la del toque ligero nativo de finta calculado con la velocidad media del clip hasta su salida (`flick_clip_speed`, unidades ×256/paso), con el balón rodando sin deslizar (`+0x50` velocidad, `+0x74` giro, ángulo `+0x58`), `+0x67 = 10` pasos para que la bota que golpea no lo alcance mientras sale. La salida (`g_flick.heading`) toma la dirección del golpe y se fijan `n1`/`sprint` para que `flick_regate_start` corra a 4,94 m/s hacia él. No se reescribe la posición ni se busca un destino: desde el golpe manda la física del balón del juego, y pasados los 10 pasos cualquier jugador puede quitarlo (interrupción por la CPU, docs/87 regla 4).
+- **Segundo toque (histórico, sustituido en `cec0923`; `flick_track_feet`/`flick_kick` ya no existen en `rules.c`):** al cumplirse `flick_dt_met` se guarda la velocidad horizontal real de los tobillos del propio personaje (`flick_track_feet` con `pes6_chara_feet`, un paso) y se aplica un golpe rodante con `flick_kick`: dirección = velocidad horizontal del pie que llega (`g_flick.grip` = pie que salió primero; el otro es el que golpea), velocidad = la del toque ligero nativo de finta calculado con la velocidad media del clip hasta su salida (`flick_clip_speed`, unidades ×256/paso), con el balón rodando sin deslizar (`+0x50` velocidad, `+0x74` giro, ángulo `+0x58`), `+0x67 = 10` pasos para que la bota que golpea no lo alcance mientras sale. La salida (`g_flick.heading`) toma la dirección del golpe y se fijan `n1`/`sprint` para que `flick_regate_start` corra a 4,94 m/s hacia él. No se reescribe la posición ni se busca un destino: desde el golpe manda la física del balón del juego, y pasados los 10 pasos cualquier jugador puede quitarlo (interrupción por la CPU, docs/87 regla 4).
 - **Diagonal:** además se le dio el `from = 10` (pivot_start de PES 2021) que le faltaba, como a la normal; el desplazamiento inicial al balón baja de 1,03 m a 0,63 m.
 - Verificado en headless sin cuerpos P6M (`PES6_IO_ROOT=tmp/flick_io_np6m`, `PES6_DISC_ISO=/storage/emulated/0/PES6Recomp/pes6.iso`, `PES6_GPU=1`, `PES6_VK_LIB=/system/lib64/libvulkan.so`, `HOME_SLOT=79 AWAY_SLOT=78`, Eto'o en el saque `8@755`, `PES6_ANALOG_R="8@760,4,<diag>;8@765,4,128,128"`):
   - normal/inversa (L1; diagonales `79,245` y `245,177`): primer toque 1,70/1,68 m en 14 pasos (velocidad 8524/8403), segundo toque en el cuadro 33 (`dir 0,15 0,99` / `0,59 0,81`, 6,53 m/s) y regate de salida 4,94 m/s durante 20 pasos. El rival (jugador 22) toca el balón en `v872` (tipo 10) en la prueba normal, tras los 10 pasos de protección.
@@ -615,7 +625,7 @@ Primer toque de la especial parado (28/12/2026): el balón no sale hasta que una
 ## Túnel (PES 2021 comando 0x10, tipos 0x0F/0x10)
 
 - Control del port (acordado con el usuario): **L1 + stick derecho recto al frente** y soltar. La diagonal sigue siendo la croqueta. Acordados y sin implementar: sombrerito = L1 + stick derecho atrás; control levantar = R3 sostenido al recibir.
-- Animaciones: `tunel_parado.mot` (`feint_nutmeg_0_4_000`, anim 972) hasta 8,8 km/h; `tunel_trote.mot` (`feintrun_nutmeg_3_4_000`, anim 982) por encima. Un toque en el fotograma 10, blend_start 29.
+- Animaciones: `tunel_parado.mot` (`feint_nutmeg_0_4_000`, anim 972) hasta 8,8 km/h; `tunel_trote.mot` (`feintrun_nutmeg_3_4_000`, anim 982) por encima. Un toque en el fotograma 10 y blend_start 29 a 30 Hz (60 Hz: 20 y 58).
 - Balón (`0x1407dfac0`, orden subtipo 4): el vector es la velocidad, recta y a ras: `0,1 × (2 × rand((99 − técnica)/2 + 30)/100 + (99 − técnica) × 0,004)` m por paso de 1/54 s (`0x14042d470`, `0x14351AE54`).
 - El jugador se ajusta para que el primer toque caiga en el balón (como la croqueta) y el balón sale cuando la bota lo alcanza.
 - Sin leer: la base 0,12 de `0x1407dfac0` cuando `jugador+0x245f` está en 4..13 (no se sabe qué es ese dato; el port usa 0,1).

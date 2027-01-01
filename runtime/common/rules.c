@@ -886,7 +886,10 @@ static float rainbow_apex(float vy, int32_t speed, float dt, float drag) {
 #define FLICK_MOTION_TABLE 0x089C11ACu   /* pointer; +6028 motion pointers, +12248 last frames (1/60 s) */
 #define FLICK_LAST_MAX     140u           /* the longest move, 1/60 s units */
 #define FLICK_RUN_MOTION   0x14u         /* the run he goes on with: a whole stride of 28 frames, feet swapped at 14 */
-/* One row per move. The arcoiris (PES 2021 feintrun_heellift_3_3, 29 frames): out at clip frame 26, past its blend_start
+/* Frame units: every runtime field below (last, exit, plant, settle, contact, touch, from, blend) is a 60 Hz clip
+ * frame. Raw PES 2021 hit_data / Animation.bin values cited in comments are 30 Hz: multiply by 2 (e.g. raw hits
+ * 10 and 17 of feintrun_doubletouch_3_3_000_y0_in_in_ver21 are touch/contact 34 here). .mot keys are 15 Hz seconds.
+ * One row per move. The arcoiris (PES 2021 feintrun_heellift_3_3, 29 frames at 30 Hz): out at clip frame 26 (30 Hz), past its blend_start
  * (19); he keeps the pace he came with until the support foot is planted (the clip's pivot, frame 6) and has the clip's
  * own pace 1.5 frames later (measured on PES 2021 footage: 8.5 m/s in, 4-5 m/s during the lift); ball lifted at clip
  * frame 15. The double touch (feintrun_doubletouch_3_3_000_y0_in_in_ver21): 0..32 = its blend_start, out at 31, the

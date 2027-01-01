@@ -10,9 +10,13 @@
 - Código: `runtime/common/rules.c` (`g_moves`, `flick_*`), `tools/pes2021_fintas*.py`,
   `tools/ps2/pes6_anim_to_p6m.py`; no existía documentación de un pipeline SkillClipSpec ni
   de un horneador de manifiestos de fintas (se crea aquí).
-- Contradicciones detectadas: docs/87 cita los golpes a 30 Hz (p. ej. 10 y 17) mientras las
-  tablas `.ball`/`g_moves.touch` trabajan a 60 Hz (20 y 34/40/42); el horneador usa los
-  cuadros de `g_moves` y detecta los toques por mínimos locales de distancia pie-balón.
+- Contradicción 30/60 Hz resuelta (01/01/2027): los datos crudos de PES 2021
+  (`docs/data/pes2021_fintas_balon.json`: `cuadro`, `cuadros`, `blend_start`) están a 30 Hz;
+  el runtime (`g_moves`: `last`, `exit`, `contact`, `touch`, `blend`), las tablas privadas
+  `.root/.ball/.foot` y los manifiestos SkillClipSpec están a 60 Hz (factor 2). Las claves
+  `.mot` van a 15 Hz en segundos (`motionFps=15`). docs/87 queda etiquetado por unidad y con
+  el título corregido a `# 87`; el horneador usa los cuadros de `g_moves` (60 Hz) y detecta
+  los toques por mínimos locales de distancia pie-balón.
   Las tablas `.mot/.root/.ball/.foot` son privadas (no están en el repo; se leen de
   `/storage/emulated/0/PES6Recomp/assets/animations/feints`).
 
