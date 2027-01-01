@@ -1,0 +1,15 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Pro Evolution Soccer 6",
+  "wikidata": "Q739125",
+  "system": "PSP",
+  "type": "recomp",
+  "original": { "region": "Europe", "serial": "ULES00476" },
+  "project": "PES6-RECOMP-PSP",
+  "status": "released",
+  "targets": ["Android"],
+  "toolchain": "psprecomp",
+  "approach": "Static recompilation of the PSP ELF and overlays to C, with an HLE runtime and a native Vulkan renderer",
+  "maintainers": [{ "name": "Yotakon", "link": "https://github.com/Yotakon" }],
+  "notes": "Native Android port (arm64, Vulkan 1.1) of PES 6 PSP built from your own ISO (ULES00476): menus, match, audio and local WIRELESS multiplayer. Spanish-language development; still maintained."
+}
