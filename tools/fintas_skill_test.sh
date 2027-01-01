@@ -21,6 +21,29 @@ for g in arcoiris arcoiris_parado arcoiris_flick; do
         echo "FAIL: golden $g no valida"; cat "$T/validate.log"; exit 1
     fi
 done
+# Reporte comparativo baselineFootSlipXZ/Y -> newFootSlipXZ/Y de todos los manifiestos.
+python3 - "$MAN" > "$T/slip_compare.txt" <<'PY'
+import glob, json, math, os, sys
+man = sys.argv[1]
+bad = 0
+rows = []
+for p in sorted(glob.glob(os.path.join(man, "*.json"))):
+    s = json.load(open(p, encoding="utf-8"))
+    m = s.get("metrics", {})
+    vals = [m.get(k, 0.0) for k in ("baselineFootSlipXZ", "newFootSlipXZ",
+                                     "baselineFootSlipY", "newFootSlipY", "exitVelocityError")]
+    if not all(isinstance(v, (int, float)) and math.isfinite(float(v)) for v in vals):
+        print("FAIL %s metricas no finitas" % s.get("id", p)); bad = 1; continue
+    bxz, nxz, by, ny, ex = map(float, vals)
+    red = (nxz <= bxz + 1e-4 and ny <= by + 1e-4 and ex <= 0.05)
+    print("%-24s slipXZ %.4f -> %.4f  slipY %.4f -> %.4f  exitErr %.4f  %s"
+          % (s.get("id", os.path.basename(p)[:-5]), bxz, nxz, by, ny, ex, "OK" if red else "FAIL"))
+    if not red: bad = 1
+    rows.append(s.get("id"))
+print("SLIP %s: %d manifiestos, %d fallos" % ("PASS" if not bad else "FAIL", len(rows), bad))
+sys.exit(1 if bad else 0)
+PY
+cat "$T/slip_compare.txt"
 gcc -O1 -Wall -Wextra -Werror -DPES6_SKILL_NO_GE -I"$ROOT/runtime/common" \
     "$ROOT/tools/skillclip_test.c" "$ROOT/runtime/common/skillclip.c" -lm -o "$T/skillclip_test"
 "$T/skillclip_test" "$MAN"

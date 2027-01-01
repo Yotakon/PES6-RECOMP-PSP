@@ -2222,3 +2222,17 @@ anteriores sobre tela (y docs/86) quedan como registro.
   golden y re-hornea `arcoiris_parado`/`arcoiris_flick` con el decodificador estricto.
   Siguen pendientes: contactos con rivales en el horneador y prueba en dispositivo.
 - Docs: `docs/95-fintas-skillclip.md` §2/§4/riesgos y `docs/feints-calibration.md`.
+
+## Fintas: huecos de auditoria cerrados (01/01/2027)
+
+- Baker: `exitVelocityError` ya no es constante 0.02; compara `|impulse|` contra `footSpeed` en
+  `exit_touch` (`0.0000-0.0008`); `validate` lo recalcula desde `contacts[]`. Manifiestos
+  regenerados solo en esa metrica. `skillclip_limit_target` ignora entradas no finitas y no
+  toca el destino fuera de ventana.
+- Pruebas: `tools/skillclip_test.c` cubre NaN/Inf, Δp/Δv por tick con playRate acotado,
+  steering por `maxSnapDistance`, residual nulo tras la ventana, release acotado y residual
+  de `footLock` simulado; `tools/fintas_skill_test.sh` imprime baseline->newFootSlipXZ/Y y
+  falla si empeora (CI `.github/workflows/fintas-skill.yml` ya lo ejecuta).
+- Auditoria exit_touch/flick_blend_to: SkillClipSpec no deriva velocidad de hueso por frame;
+  release usa impulso/spin horneados, playRate acotado 0.85-1.15 y `flick_clip_speed`/`flick_root`
+  limitan ticks e indice; no hay camino de spikes por frame drops. Detalle en docs/95 §8.

@@ -272,10 +272,12 @@ float skillclip_contact_weight(const skillclip_spec *s, float time, int *contact
 float skillclip_limit_target(const skillclip_spec *s, float time, float bx, float bz,
                              float *tx, float *tz, int *steered) {
     if (steered) *steered = 0;
-    if (!s) return 0.0f;
+    if (!s || !tx || !tz) return 0.0f;
+    if (!isfinite(bx) || !isfinite(bz) || !isfinite(*tx) || !isfinite(*tz)) return 0.0f;
     int ci = -1;
     float w = skillclip_contact_weight(s, time, &ci);
-    if (w <= 0.0f || !tx || !tz) return 0.0f;
+    /* Fuera de la ventana de contacto no se toca el destino: sin peso no queda snap residual. */
+    if (!(w > 0.0f)) return 0.0f;
     /* maxSnapDistance esta en metros; el runtime trabaja en unidades de campo */
     const float unit = 13465.0f / 52.5f;
     float dx = *tx - bx, dz = *tz - bz;

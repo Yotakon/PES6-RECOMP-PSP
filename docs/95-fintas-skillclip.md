@@ -133,7 +133,27 @@ prueba en dispositivo Android (el overlay solo se dibuja con debug activo).
   WARN 0,099 m, `arcoiris_flick` WARN 0,093 m); `OK` solo `doble_toque_parado` (0,045 m,
   slip XZ 0,133→0,011 m); `REJECT` en `arcoiris_atras`, `doble_toque`, `tunel_*`,
   `control_*` y `sombrero_recibido`.
-- Hallazgo de auditoría: `analyze_clip()` fija `exitVelocityError = 0.02` si hay un
-  `exit_touch` con velocidad de pie > 0,1 m/s (no compara impulso contra velocidad real);
+- Hallazgo de auditoría: `analyze_clip()` fijaba `exitVelocityError = 0.02` si había un
+  `exit_touch` con velocidad de pie > 0,1 m/s (constante, no comparaba nada);
   `newFootSlipXZ/Y` es la proyección determinista `baseline * 0.08`, no una medición del
-  runtime. Corregir en el baker antes de usar ambas métricas como criterio de calibración.
+  runtime. Corregido el baker: `exitVelocityError` compara ahora `|impulso|` contra
+  `footSpeed` del contacto de salida (`0.0000–0.0008` en los 14 clips) y `validate` lo
+  recalcula también desde `contacts[]`. Los 14 manifiestos solo cambian en esa métrica.
+
+## 8. Cierre de huecos de la auditoría (01/01/2027)
+
+- `runtime/common/skillclip.c`: `skillclip_limit_target()` rechaza entradas no finitas y
+  devuelve peso 0 sin tocar el destino fuera de la ventana (sin residual de snap al salir).
+- Auditoría `exit_touch`/`flick_blend_to`: el runtime no deriva velocidad del pie por frame
+  para SkillClipSpec; `skillclip_release()` usa el `impulse`/`spin` horneados (acotados por
+  `weight` 0..1), así que un frame drop o cambio de `playRate` no genera spikes. El ritmo se
+  acota con `skillclip_clamp_play_rate` (`0.85–1.15`); `flick_clip_speed()` usa `fmaxf(1.0f,
+  …)` y `flick_root()` acota el índice de frame. `g_flick.foot_vx/vz` son campos heredados
+  sin uso. El baker calcula la velocidad del pie a 60 Hz fijos por diferencia central.
+- `tools/skillclip_test.c`: añade ausencia de NaN/Inf, cota de Δp y Δv por tick simulando el
+  acoplamiento a 60 Hz con `minPlayRate`/`1.0`/`maxPlayRate`, degradación a steering cuando
+  `dist > maxSnapDistance`, destino intacto tras la última ventana, `impulse`/`spin` acotados
+  y simulación de `footLock` con residual XZ medido (reduce siempre respecto al baseline).
+- `tools/fintas_skill_test.sh`: imprime la tabla comparativa
+  `baselineFootSlipXZ/Y -> newFootSlipXZ/Y` (y `exitVelocityError`) de los 14 manifiestos y
+  falla si empeora o no es finita; `.github/workflows/fintas-skill.yml` ya ejecuta este script.

@@ -628,14 +628,18 @@ def analyze_clip(feints, move_id):
         prev = v if v else prev
     max_gap = max(contact_gap, 0.0)
     max_snap = min(0.60, max(0.22, round(max_gap + 0.06, 2)))
-    # error de velocidad de salida: el impulso de salida sigue la velocidad del pie a <=10%
+    # error de velocidad de salida: coherencia entre el impulso horneado y la velocidad
+    # medida del pie en exit_touch (el impulso se construye con foot_vel; detecta ediciones
+    # o redondeos que lo desalineen, en vez de devolver una constante fija).
     exit_err = 0.0
     for c in contacts:
         if c["type"] == "exit_touch":
-            v = rows[c["frame"]]["foot_vel"][c["foot"]]
-            sp = math.sqrt(sum(x*x for x in v))
+            imp_speed = math.sqrt(sum(x*x for x in c["impulse"]))
+            sp = c.get("footSpeed", imp_speed)
             if sp > 0.1:
-                exit_err = 0.02
+                err = abs(imp_speed - sp) / sp
+                if err > exit_err:
+                    exit_err = err
     root_mode = "code_assisted" if meta["pitch"] else ("baked_hybrid" if move_id == "arcoiris_atras" else "clip_driven")
     spec = {
         "id": move_id,
@@ -712,6 +716,17 @@ def validate_spec(spec):
             issues.append(("REJECT", "tipo de contacto invalido: %s" % c.get("type"), 0.0, 0.0))
         if c.get("foot") not in ("L", "R"):
             issues.append(("REJECT", "pie invalido: %s" % c.get("foot"), 0.0, 0.0))
+        if c.get("type") == "exit_touch":
+            imp = c.get("impulse")
+            fs = c.get("footSpeed")
+            if isinstance(imp, list) and len(imp) == 3 and isinstance(fs, (int, float)) and fs > 0.1:
+                imp_speed = math.sqrt(sum(float(x) * float(x) for x in imp))
+                if not math.isfinite(imp_speed) or not math.isfinite(float(fs)):
+                    issues.append(("REJECT", "exit_touch con velocidad no finita", 0.0, 0.0))
+                else:
+                    err = abs(imp_speed - float(fs)) / float(fs)
+                    lvl, v, thr = check_threshold("exit_velocity_error", err)
+                    issues.append((lvl, "exit_velocity_error(contacto)=%.4f (<=%.4f)" % (v, thr), v, thr))
     bc = spec["ballConstraint"]
     if bc.get("maxSnapDistance", 99) <= 0:
         issues.append(("REJECT", "maxSnapDistance <= 0", 0.0, 0.0))

@@ -135,7 +135,7 @@
   "newFootSlipXZ": 0.0534,
   "newFootSlipY": 0.0033,
   "ballSpeedJumpMps": 4.267,
-  "exitVelocityError": 0.02,
+  "exitVelocityError": 0.0,
   "maxSnapDistance": 0.22
  },
  "footLocksDebug": [

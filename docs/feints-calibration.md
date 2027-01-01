@@ -24,10 +24,15 @@ Referencias: `docs/87-fintas-pes2021.md` (reglas PES 2021 y errores ya cometidos
    Sondeo/rollback: `PES6_SKILL=0` desactiva todo el sistema; `PES6_SKILL_DEBUG=1` enciende
    el overlay 3D y los avisos `[skill]`; `PES6_SKILLCLIPS=DIR` carga manifiestos de otra carpeta.
 4. Prueba host reproducible (no requiere los clips privados; valida los 14 manifiestos
-   versionados en `tools/data/fintas_skill/` y compila `skillclip_test`):
+   versionados en `tools/data/fintas_skill/`, imprime la comparativa
+   `baselineFootSlipXZ/Y -> newFootSlipXZ/Y` y compila `skillclip_test`):
    ```sh
    bash tools/fintas_skill_test.sh
    ```
+   `skillclip_test` comprueba además NaN/Inf, cotas de Δp/Δv por tick a 60 Hz con
+   `minPlayRate`/`1.0`/`maxPlayRate`, degradación a steering con `maxSnapDistance` y que
+   fuera de la ventana de contacto el destino no se modifica (sin snap residual).
+   `exitVelocityError` compara el impulso de salida con `footSpeed` (antes era una constante).
 
 ## 2. Ajustar `contacts`, `ballConstraint`, `footLocks` y `speedCompensation`
 
