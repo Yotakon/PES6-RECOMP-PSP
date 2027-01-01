@@ -336,6 +336,11 @@ la finta no ve R1.
 - Comando en el port (decisión del usuario, 2026-12-23): L2 + stick derecho hacia la espalda del jugador (sector de 45° opuesto a donde mira). Vale mientras se mantenga, hasta que arranca la jugada; después el stick vuelve al centro. En PES 2021 es R3 dos veces con el stick atrás. R2 no sirve: mantenerlo parado gira al jugador (animación 283).
 - Altura del sombrero atrás: se toma la de la fuente anclada en el primer cuadro (tobillo a 37 sobre el suelo) y solo se sube el cuadro donde quedaría bajo el suelo. Antes todo el clip subía por un solo cuadro y el jugador se elevaba unos 22 cm al arrancar.
 - La misma regla de altura aplicada al especial (`arcoiris_flick`): arrancaba con el tobillo 54 por encima del suelo.
+- 01/01/2027: **anclaje al suelo en las 14 fintas** (decision del usuario): el clip PES 2021 de
+  `feintrun_heellift_3_3_000` no trae altura vertical de raiz (solo pliega las piernas, pies a
+  ~0,7 m); en `tools/ps2/feints_build.py` se baja la raiz por cuadro para que el `min_y` de la
+  malla de las botas P6M quede en `floor_y`, sin salto artificial. El `.hit` compensa en vertical
+  la bajada para mantener la elevacion del balon en el toque/launch final.
 - Sombrero atrás, primer toque (§12.1): el balón ya no se arrastra; recibe en el primer toque un impulso con la física del port (ver abajo; antes del toque, ver la excepción). El último toque sigue con el vuelo del arcoíris en carrera.
 - Sin ajuste del jugador al balón: `0x1407d6da0` solo lo hace en los tipos 0xC, 31/32, 43/44, 47/48, 5D/5E, 67/68 y 6B..72, no en 5B/5C/7F/80. El balón queda quieto hasta el primer toque (`0x1407df5e0`) y recibe destino = balón actual + (balón del toque 2 − balón del toque 1), en (cuadro 2 − cuadro 1) / ritmo.
 - **Segundo toque (corregido 2026-12-24):** las claves de `.ball` son relativas a la raíz, así que el vector entre toques debe sumar el avance de la raíz entre ellos (`.root`, 45,6 unidades de juego ≈ 18 cm hacia delante y 20,8 ≈ 8 cm de lado en la prueba). El port lo omitía y el balón quedaba corto. Medido en el cuadro 50: a 9 mm del punto del toque, altura 0,642 m (clave 0,640). Probado solo parado y con jugador diestro.

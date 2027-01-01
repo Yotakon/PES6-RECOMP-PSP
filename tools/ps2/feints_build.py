@@ -15,6 +15,9 @@ Convenciones exactas (docs/95 §21, formulas de PES2021.exe con Ghidra):
   - .mot: raiz con reflexion Y en el cuaternion y Y de posicion negada; hijos sin reflexion;
     la raiz horizontal NO va en .mot (va en .mot.root); la vertical y el balanceo de cadera si.
   - Las claves se guardan a 30 Hz (el .mot nativo de PES 6 son 30 claves/s).
+  - Todas las fintas se anclan al suelo: en cada cuadro se desplaza la raiz para que
+    el min_y de la malla de las botas quede en floor_y (sin salto artificial); el
+    .hit compensa en vertical la bajada para mantener la elevacion del balon en el toque.
 
 Uso:
   feints_build.py --dt13 DIR_DT13 --skl body.skl --body body0996.p6m --out DIR
@@ -32,6 +35,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
 sys.path.insert(0, os.path.join(ROOT, "tools", "p6m"))
 sys.path.insert(0, os.path.join(ROOT, "tools", "ps2"))
 sys.path.insert(0, os.path.join(ROOT, "tools", "cara"))
@@ -40,6 +44,7 @@ import numpy as np  # noqa: E402
 import p6m_lib as P6M  # noqa: E402
 import bodies_p6m_pes2021 as B  # noqa: E402
 import pes2021_gani as G  # noqa: E402
+import fintas_skill as FS  # noqa: E402
 
 S0 = 419.515453
 ROOT_PER_M = 419.515453
@@ -182,6 +187,10 @@ class Retarget:
         self.root_rest_pos = self.rest_ask[self.root_src][:3, 3]
         self.root_t0 = np.array(self.bones[0].get("t", (0, 0, 0)), float)
         self.T0 = self.T[0]
+        # Malla real de las botas P6M para anclar la raiz al suelo (min_y de los pies).
+        self.rig = FS.read_p6m_rig(body_path)
+        self.foot_mesh = FS.read_foot_mesh(body_path, self.rig)
+        self.floor_y = float(self.foot_mesh["floor_y"])
 
     def load_clip(self, name):
         for mtar in sorted(glob.glob(os.path.join(self.body_dir, "body_anime_file*.mtar"))):
@@ -302,6 +311,17 @@ def build_one(rt, mid, outdir, anim_infos):
             prev_q[j] = qs[j]
         keys.append((f, rpos, qs))
         m6_frames.append(M6)
+    # Anclaje al suelo (regla del usuario): el punto mas bajo de la malla de las botas
+    # queda a ras del cesped (floor_y del P6M en reposo); se baja/sube solo la raiz.
+    drops = []
+    for i, (f, rpos, qs) in enumerate(keys):
+        glob = fk_positions(rt, qs, rpos)
+        min_y = min(p[1] for foot in ("R", "L")
+                    for p in FS.pose_foot_mesh(rt.foot_mesh, foot, glob))
+        delta = rt.floor_y - min_y
+        rp = [rpos[0], rpos[1] + delta, rpos[2]]
+        keys[i] = (f, rp, qs)
+        drops.append(-delta)
     MotWriter.write(os.path.join(outdir, mid + ".mot"), keys)
     # .root: raiz horizontal verdadera (x lateral, z avance) a 30 Hz
     rows = []
@@ -362,6 +382,10 @@ def build_one(rt, mid, outdir, anim_infos):
             D21 = P[sa] @ np.linalg.inv(rt.rest_ask[sa])
             off = np.array([h["hit_offset_x"], h["hit_offset_y"], h["hit_offset_z"]], float) / 100.0
             woff = D21[:3, :3] @ rt.BT[bone] @ off
+            # el anclaje al suelo baja (o sube) la raiz; el balon conserva su altura
+            # elevada en el toque/launch (se compensa en vertical, no en horizontal).
+            drop_m = drops[f30] * FS.MODEL_SCALE / FS.FIELD_PER_M
+            woff = woff + np.array([0.0, drop_m, 0.0])
             Ranim = m6_frames[f30][bone]
             o = Ranim.T @ Mf @ woff
             fh.write("%d %d %d %.5f %.5f %.5f %.5f %.5f\n" %

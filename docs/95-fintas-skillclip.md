@@ -431,3 +431,30 @@ y `dt18_all.cpk` (constant_match.bin), extraidos en carpeta temporal con `tools/
   Y solo en la raiz y aplica skinning real `q_anim * inv(q_rest)` a la malla de la bota.
 - Pendiente: prueba visual en dispositivo con `PES6_SKILL_APPLY=0` y `PES6_SKILL_DEBUG=1`
   (`[skill] hit_place`, alturas de traps y croquetas) y nueva alfa CI.
+
+
+## 23. Anclaje al suelo de las 14 fintas (01/01/2027)
+
+- Sintoma en dispositivo: en `arcoiris.mot` el jugador queda sentado en el aire. Causa: el
+  clip PES 2021 `feintrun_heellift_3_3_000` no trae elevacion vertical de raiz (`jump_data`
+  vacio; `sk_root_hip.pos.y` max 0.0065 m): pliega ambas piernas y deja los pies a ~0.65-0.75 m
+  del suelo con la pelvis a ~1.1 m. `feint_rainbowflick` y `feint_heellift` tienen el mismo
+  sindrome (pies a 0.7-0.8 m).
+- Regla del usuario (01/01/2027): **anclar al suelo**, sin salto artificial, en **todas** las
+  fintas; calculado desde `min_y` de los pies. `tools/ps2/feints_build.py` evalua por cuadro la
+  malla real de las botas P6M (`fintas_skill.read_foot_mesh`/`pose_foot_mesh`) y desplaza solo la
+  raiz en Y para que el vertice mas bajo de R/L quede en `floor_y` (el suelo del P6M en reposo).
+  El anclaje se aplica a los 14 clips; maximo desplazamiento: arcoiris_parado 25.45 u, tunel_parado
+  21.21 u, arcoiris_flick 19.24 u, tunel_trote 16.09 u, arcoiris 14.65 u (modelo; 0.0021936 m/u).
+- Elevacion del balon: las claves `.ball` pitch=0 son alturas absolutas del runtime y no cambian;
+  las pitch=1 (traps) tampoco. En `.hit`, `woff` de cada toque suma en vertical la bajada de la
+  raiz (`drops[f30] * FLICK_MODEL_SCALE / FIELD_PER_M`) antes de `o = Ranim^T @ diag(1,1,-1) @ woff`,
+  de modo que el balon conserva su altura elevada en el toque/launch final y no baja con el
+  jugador. El `.foot` no cambia (solo side/fwd).
+- Manifiestos re-horneados: contactos siguen de `hit_data`; `contactGapM` medido cambia
+  (arcoiris 0.483 m, arcoiris_parado 0.303 m, arcoiris_flick 0.358 m) porque el balon queda arriba
+  y el pie en el suelo; `maxSnapDistance` sube a 0.54/0.36/0.42 m (WARN en arcoiris y flick,
+  golden siguen sin REJECT). `bash tools/fintas_skill_test.sh` PASS. `.mot/.root/.ball/.hit/.foot`
+  y `skillclips/` sustituidos en el dispositivo.
+- Pendiente: confirmar en dispositivo con nueva alfa que desaparece el flotado y que el balon
+  conserva la elevacion del toque/launch.

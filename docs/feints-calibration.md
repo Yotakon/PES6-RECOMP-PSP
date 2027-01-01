@@ -46,6 +46,9 @@ Referencias: `docs/87-fintas-pes2021.md` (reglas PES 2021 y errores ya cometidos
   `impulse` vector m/s del pie en el toque, `spin` rad/s, `radiusOffset` hueco medido
   entre la malla real de la bota P6M (triángulos rígidos a `t1_12`/`t1_13`) y la superficie
   del balón (el `.mot` se decodifica con el formato PES 6 PS2 tipo 2 validado, 30 Hz).
+  Los `.mot` de las fintas se anclan al suelo por cuadro (min_y de la malla de botas P6M en
+  `floor_y`, sin salto artificial); `.ball` conserva alturas y `.hit` compensa en vertical la
+  bajada de la raiz en los toques.
   Si existe `<clip>.mot.hit` (hit_data de PES 2021), los contactos se toman de ese sidecar
   (`contactSource=pes2021_hit_data`) en sus cuadros/pies exactos; si no, el horneador detecta
   mínimos locales de la distancia superficie pie-balón. Con contactos `pes2021_hit_data`,
