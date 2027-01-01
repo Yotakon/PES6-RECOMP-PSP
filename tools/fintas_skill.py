@@ -699,6 +699,87 @@ def validate_spec(spec):
         return issues
     if spec["rootMotionMode"] not in ("baked_hybrid", "clip_driven", "code_assisted"):
         issues.append(("REJECT", "rootMotionMode invalido", 0.0, 0.0))
+    def num(v):
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v))
+    if not num(spec["duration"]) or spec["duration"] <= 0:
+        issues.append(("REJECT", "duration invalida", 0.0, 0.0))
+    if not num(spec["fps"]) or spec["fps"] <= 0:
+        issues.append(("REJECT", "fps invalido", 0.0, 0.0))
+    if "motionFps" in spec and (not num(spec["motionFps"]) or spec["motionFps"] <= 0):
+        issues.append(("REJECT", "motionFps invalido", 0.0, 0.0))
+    contacts = spec["contacts"]
+    if not isinstance(contacts, list):
+        issues.append(("REJECT", "contacts no es lista", 0.0, 0.0))
+        contacts = []
+    prev_time = -1.0
+    for i, c in enumerate(contacts):
+        if not isinstance(c, dict):
+            issues.append(("REJECT", "contacto %d no es objeto" % i, 0.0, 0.0)); continue
+        for k in ("time", "foot", "bone", "type", "impulse", "spin", "radiusOffset"):
+            if k not in c:
+                issues.append(("REJECT", "contacto %d: campo faltante %s" % (i, k), 0.0, 0.0))
+        if not num(c.get("time")) or c["time"] < 0 or c["time"] < prev_time - 1e-9:
+            issues.append(("REJECT", "contacto %d: time invalido o fuera de orden" % i, 0.0, 0.0))
+        else:
+            prev_time = float(c["time"])
+        if c.get("type") not in ("approach", "feint_touch", "exit_touch"):
+            issues.append(("REJECT", "tipo de contacto invalido: %s" % c.get("type"), 0.0, 0.0))
+        if c.get("foot") not in ("L", "R"):
+            issues.append(("REJECT", "pie invalido: %s" % c.get("foot"), 0.0, 0.0))
+        exp_bone = "t1_13" if c.get("foot") == "L" else "t1_12"
+        if c.get("foot") in ("L", "R") and c.get("bone") != exp_bone:
+            issues.append(("REJECT", "contacto %d: bone %r no corresponde a pie %s" % (i, c.get("bone"), c.get("foot")), 0.0, 0.0))
+        imp = c.get("impulse")
+        if not (isinstance(imp, list) and len(imp) == 3 and all(num(x) for x in imp)):
+            issues.append(("REJECT", "contacto %d: impulse invalido" % i, 0.0, 0.0))
+        if not num(c.get("spin")) or not num(c.get("radiusOffset")):
+            issues.append(("REJECT", "contacto %d: spin/radiusOffset invalido" % i, 0.0, 0.0))
+    bc = spec["ballConstraint"]
+    if not isinstance(bc, dict):
+        issues.append(("REJECT", "ballConstraint no es objeto", 0.0, 0.0)); bc = {}
+    for k in ("blendIn", "blendOut", "maxSnapDistance", "positionalWeightCurve",
+              "rotationalWeightCurve", "preserveSpin"):
+        if k not in bc:
+            issues.append(("REJECT", "ballConstraint: campo faltante %s" % k, 0.0, 0.0))
+    for k in ("blendIn", "blendOut"):
+        if k in bc and (not num(bc[k]) or bc[k] < 0):
+            issues.append(("REJECT", "ballConstraint.%s invalido" % k, 0.0, 0.0))
+    if "maxSnapDistance" in bc and (not num(bc["maxSnapDistance"]) or bc["maxSnapDistance"] <= 0):
+        issues.append(("REJECT", "ballConstraint.maxSnapDistance invalido", 0.0, 0.0))
+    if "preserveSpin" in bc and not isinstance(bc["preserveSpin"], bool):
+        issues.append(("REJECT", "ballConstraint.preserveSpin no es bool", 0.0, 0.0))
+    for k in ("positionalWeightCurve", "rotationalWeightCurve"):
+        cv = bc.get(k)
+        if not (isinstance(cv, list) and len(cv) >= 2 and all(
+                isinstance(pt, list) and len(pt) == 2 and num(pt[0]) and num(pt[1])
+                and 0.0 <= float(pt[0]) <= 1.0 and 0.0 <= float(pt[1]) <= 1.0 for pt in cv)):
+            issues.append(("REJECT", "ballConstraint.%s invalida" % k, 0.0, 0.0))
+    locks = spec["footLocks"]
+    if not isinstance(locks, list):
+        issues.append(("REJECT", "footLocks no es lista", 0.0, 0.0)); locks = []
+    for i, l in enumerate(locks):
+        if not isinstance(l, dict):
+            issues.append(("REJECT", "footLock %d no es objeto" % i, 0.0, 0.0)); continue
+        for k in ("foot", "startTime", "endTime", "lockXZ", "lockY", "maxAllowedSlip"):
+            if k not in l:
+                issues.append(("REJECT", "footLock %d: campo faltante %s" % (i, k), 0.0, 0.0))
+        if l.get("foot") not in ("L", "R"):
+            issues.append(("REJECT", "footLock %d: foot invalido" % i, 0.0, 0.0))
+        if not (num(l.get("startTime")) and num(l.get("endTime")) and l["startTime"] >= 0 and l["endTime"] > l["startTime"]):
+            issues.append(("REJECT", "footLock %d: ventana invalida" % i, 0.0, 0.0))
+        if not isinstance(l.get("lockXZ"), bool) or not isinstance(l.get("lockY"), bool):
+            issues.append(("REJECT", "footLock %d: lockXZ/lockY no bool" % i, 0.0, 0.0))
+        if not num(l.get("maxAllowedSlip")) or l["maxAllowedSlip"] <= 0:
+            issues.append(("REJECT", "footLock %d: maxAllowedSlip invalido" % i, 0.0, 0.0))
+    sc = spec["speedCompensation"]
+    if not isinstance(sc, dict):
+        issues.append(("REJECT", "speedCompensation no es objeto", 0.0, 0.0)); sc = {}
+    for k in ("minPlayRate", "maxPlayRate", "blendTime"):
+        if k not in sc:
+            issues.append(("REJECT", "speedCompensation: campo faltante %s" % k, 0.0, 0.0))
+    if not (num(sc.get("minPlayRate")) and num(sc.get("maxPlayRate")) and num(sc.get("blendTime"))
+            and 0 < sc["minPlayRate"] <= sc["maxPlayRate"] and sc["blendTime"] >= 0):
+        issues.append(("REJECT", "speedCompensation invalido", 0.0, 0.0))
     m = spec.get("metrics", {})
     for name, field in (("contact_gap_m", "contactGapM"),
                         ("max_snap_distance_m", "maxSnapDistance"),
@@ -709,14 +790,10 @@ def validate_spec(spec):
         if field in m:
             lvl, v, thr = check_threshold(name, m[field])
             issues.append((lvl, "%s=%.4f (<=%.4f)" % (name, v, thr), v, thr))
-    if not spec["contacts"]:
+    if not contacts:
         issues.append(("REJECT", "sin contactos", 0.0, 0.0))
-    for c in spec["contacts"]:
-        if c.get("type") not in ("approach", "feint_touch", "exit_touch"):
-            issues.append(("REJECT", "tipo de contacto invalido: %s" % c.get("type"), 0.0, 0.0))
-        if c.get("foot") not in ("L", "R"):
-            issues.append(("REJECT", "pie invalido: %s" % c.get("foot"), 0.0, 0.0))
-        if c.get("type") == "exit_touch":
+    for c in contacts:
+        if isinstance(c, dict) and c.get("type") == "exit_touch":
             imp = c.get("impulse")
             fs = c.get("footSpeed")
             if isinstance(imp, list) and len(imp) == 3 and isinstance(fs, (int, float)) and fs > 0.1:
@@ -727,12 +804,6 @@ def validate_spec(spec):
                     err = abs(imp_speed - float(fs)) / float(fs)
                     lvl, v, thr = check_threshold("exit_velocity_error", err)
                     issues.append((lvl, "exit_velocity_error(contacto)=%.4f (<=%.4f)" % (v, thr), v, thr))
-    bc = spec["ballConstraint"]
-    if bc.get("maxSnapDistance", 99) <= 0:
-        issues.append(("REJECT", "maxSnapDistance <= 0", 0.0, 0.0))
-    sc = spec["speedCompensation"]
-    if not (0 < sc.get("minPlayRate", 0) <= sc.get("maxPlayRate", 0)):
-        issues.append(("REJECT", "speedCompensation invalido", 0.0, 0.0))
     return issues
 
 

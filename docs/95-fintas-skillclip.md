@@ -161,3 +161,19 @@ prueba en dispositivo Android (el overlay solo se dibuja con debug activo).
 - `tools/fintas_skill_test.sh`: imprime la tabla comparativa
   `baselineFootSlipXZ/Y -> newFootSlipXZ/Y` (y `exitVelocityError`) de los 14 manifiestos y
   falla si empeora o no es finita; `.github/workflows/fintas-skill.yml` ya ejecuta este script.
+
+## 9. Fase 2: esquema SkillClipSpec validado (01/01/2027)
+
+- Formato JSON por clip en `tools/data/fintas_skill/<id>.json` (14 manifiestos) y cargador en
+  `runtime/common/skillclip.c|h`. Campos obligatorios: `id`, `duration`, `fps`, `rootMotionMode`
+  (`baked_hybrid|clip_driven|code_assisted`), `contacts[]` (`time`, `foot` L/R, `bone`
+  `t1_12`/`t1_13`, `type` `approach|feint_touch|exit_touch`, `impulse[3]`, `spin`,
+  `radiusOffset`), `ballConstraint` (`blendIn`, `blendOut`, `maxSnapDistance`,
+  `positionalWeightCurve`, `rotationalWeightCurve`, `preserveSpin`), `footLocks[]` (`foot`,
+  `startTime`, `endTime`, `lockXZ`, `lockY`, `maxAllowedSlip`) y `speedCompensation`
+  (`minPlayRate`, `maxPlayRate`, `blendTime`). Extras horneados: `motionFps` (15), `source`,
+  `metrics`, `footSpeed`/`frame`/`gapSource` y `footLocksDebug`.
+- `tools/fintas_skill.py validate` valida ahora el esquema completo: tipos, finitud, contactos
+  en orden y coherencia pie-hueso, curvas en [0,1], ventanas de `footLocks`, rangos de
+  `speedCompensation`/`ballConstraint` y coherencia de `exitVelocityError`; los 14
+  manifiestos pasan el esquema (los `REJECT` restantes son de métricas, no de formato).
