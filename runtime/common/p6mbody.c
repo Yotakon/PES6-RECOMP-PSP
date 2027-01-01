@@ -781,6 +781,8 @@ static unsigned g_nvis, g_nwho;
 static struct { uint32_t block; uint64_t cand[3]; int model; uint64_t reset_vb; } g_block[BLOCKS];
 static unsigned g_nblock;
 static unsigned g_resets;     /* bloques reusados por otro cuerpo, para el registro */
+static unsigned g_reuse_events; /* trozos con otra firma en la misma direccion desde el ultimo aviso */
+static uint32_t g_reuse_block, g_reuse_chunk;
 
 /* Visibilidad viva de la camisa. body_chunk_draw (08817034) recibe en r6 un objeto de estado y
  * consulta la categoria con 08815F7C: `lbu *(estado+4) + cat`; 08815F6C escribe ahi mismo. El
@@ -1007,9 +1009,12 @@ static void chunk_hook(void) {
         }
         const int i = range_after(r.start);
         if (i >= g_nrange || memcmp(&g_range[i], &r, sizeof r)) {
-            static unsigned reused;
             if (i < g_nrange && g_range[i].start == r.start && g_range[i].end == r.end && g_range[i].sig != r.sig) {
-                if (reused++ < 40) fprintf(stderr, "[p6mbody] bloque %08x: otro cuerpo en la misma memoria (trozo %08x)\n", block, chunk);
+                /* Misma direccion y tamano con otros vertices: el juego reutilizo el trozo para otro
+                 * cuerpo. Se cuenta y se avisa una vez por ventana de 10 s, no por cada trozo. */
+                g_reuse_events++;
+                g_reuse_block = block;
+                g_reuse_chunk = chunk;
                 for (unsigned k = 0; k < g_nblock && k < BLOCKS; k++)
                     if (g_block[k].block == block && g_block[k].reset_vb != psp_display_vblanks()) {
                         g_block[k].reset_vb = psp_display_vblanks();
@@ -1222,6 +1227,9 @@ static void report_lost(void) {
     pthread_mutex_lock(&g_mu);
     const unsigned resets = g_resets;
     g_resets = 0;
+    const unsigned reuse_events = g_reuse_events;
+    const uint32_t reuse_block = g_reuse_block, reuse_chunk = g_reuse_chunk;
+    g_reuse_events = 0;
     for (unsigned n = 0; n < LOST && g_lost[n].prims; n++) {
         const char *why = "ningun trozo reconocido";
         for (unsigned k = 0; k < g_nblock && k < BLOCKS; k++)
@@ -1231,6 +1239,8 @@ static void report_lost(void) {
         fprintf(stderr, "[p6mbody]   sin modelo: bloque %08x, %u primitivas (%s)\n", g_lost[n].block, g_lost[n].prims, why);
     }
     pthread_mutex_unlock(&g_mu);
+    if (reuse_events) fprintf(stderr, "[p6mbody]   trozos reasignados a otro cuerpo: %u (ultimo bloque %08x, trozo %08x)\n",
+                              reuse_events, reuse_block, reuse_chunk);
     if (resets) fprintf(stderr, "[p6mbody]   bloques reusados por otro cuerpo: %u\n", resets);
     memset(g_lost, 0, sizeof g_lost);
 }
@@ -1275,7 +1285,7 @@ static int hook(const uint32_t *cmd, int ncmd, uint32_t vaddr, uint32_t texaddr,
             fprintf(stderr, "[p6mbody]   identidad directa %u, deducida %u; a la PSP: sin piezas %u, pieza ausente %u\n",
                     direct_prims, guessed_prims, psp_nobits, psp_nopiece);
         direct_prims = guessed_prims = psp_nobits = psp_nopiece = 0;
-        if (pes6_inner_any())
+        if (pes6_inner_any() && (g_in_shirt || g_in_skin || g_in_nocolor || g_in_drawn || g_in_noplayer))
             fprintf(stderr, "[inner] camiseta %u, piel %u, sin color %u, puestos %u, sin jugador %u; ultimo color %08x\n",
                     g_in_shirt, g_in_skin, g_in_nocolor, g_in_drawn, g_in_noplayer,
                     g_draw_player > 0 ? g_inner_color[g_draw_player] : 0);

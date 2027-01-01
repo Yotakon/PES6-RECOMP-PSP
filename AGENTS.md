@@ -2237,3 +2237,17 @@ anteriores sobre tela (y docs/86) quedan como registro.
 - Auditoria exit_touch/flick_blend_to: SkillClipSpec no deriva velocidad de hueso por frame;
   release usa impulso/spin horneados, playRate acotado 0.85-1.15 y `flick_clip_speed`/`flick_root`
   limitan ticks e indice; no hay camino de spikes por frame drops. Detalle en docs/95 §8.
+
+## Diagnóstico de avisos repetidos de p6mbody e inner (01/01/2027)
+
+- `[inner] camiseta/piel/sin color/puestos/sin jugador` se imprimía cada 10 s con todos los
+  contadores a 0 porque solo se comprobaba `pes6_inner_any()` (hay ids en `config/inner.txt`), no
+  que alguno de esos jugadores se hubiera dibujado en la ventana. Ahora solo se imprime si algún
+  contador es distinto de cero; los ceros significan que ningún jugador con inner está en la escena.
+- `[p6mbody] bloque ... otro cuerpo en la misma memoria` no es una colisión de punteros: la firma
+  de vértices del trozo cambió en la misma dirección y tamaño (`range.sig`), o sea el juego
+  reasignó ese trozo a otro cuerpo; el runtime reinicia los candidatos del bloque una vez por
+  vblank y lo reidentifica (`identify`). El aviso por trozo se sustituye por una línea agregada
+  cada 10 s (`trozos reasignados a otro cuerpo: N (ultimo bloque/trozo)`), junto al recuento
+  `bloques reusados por otro cuerpo`.
+- Sin compilación local (regla del proyecto): pendiente de CI/APK para ver las trazas limpias.
