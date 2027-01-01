@@ -1018,6 +1018,77 @@ static float g_skill_lock_x[2], g_skill_lock_z[2];   /* ancla mundial del tobill
 static float g_skill_off_x, g_skill_off_z; /* desplazamiento acumulado de raiz del footLock (persiste al salir) */
 static float g_skill_slip;                 /* residual XZ del pie bloqueado, unidades de campo */
 static float g_skill_tx, g_skill_tz;
+/* Traza prelaunch de arcoiris (solo observacion; no altera el juego) */
+typedef struct {
+    int valid;
+    float frame, snap_dist, dx, dz, dy, root_delta;
+    int attach, ball_written, clip_hold, owner, last_touch, b62, b67, hopped, grip;
+    char foot;
+    float fl_w, fl_slip, fl_max;
+    int apply;
+} skill_trace_rec;
+static skill_trace_rec g_trace_ring[3];
+static int g_trace_n;
+static int g_trace_prev_ok;
+static float g_trace_pbx, g_trace_pby, g_trace_pbz, g_trace_prx, g_trace_prz;
+static char g_trace_fl_foot;
+static float g_trace_fl_w, g_trace_fl_slip, g_trace_fl_max;
+static int flick_trace_clip(void) {
+    return g_move == &g_moves[FLICK_ARCOIRIS] || g_move == &g_moves[FLICK_ARCOIRIS_STAND] ||
+           g_move == &g_moves[FLICK_ARCOIRIS_FLICK] || g_move == &g_moves[FLICK_ARCOIRIS_BACK];
+}
+static void flick_trace_record(uint32_t ch, float frame, int ball_written) {
+    if (!flick_trace_clip()) return;
+    const uint32_t b = psp_read32(PES6_BALL_PTR);
+    const float unit = 13465.0f / 52.5f;
+    const float bx = b ? psp_read_f32(b + 0x10u) : 0.0f;
+    const float by = b ? psp_read_f32(b + 0x14u) : 0.0f;
+    const float bz = b ? psp_read_f32(b + 0x18u) : 0.0f;
+    const float rx = psp_read_f32(ch + 0xE0u), rz = psp_read_f32(ch + 0xE8u);
+    skill_trace_rec r;
+    memset(&r, 0, sizeof r);
+    r.valid = 1;
+    r.frame = frame;
+    if (g_trace_prev_ok) {
+        r.dx = (bx - g_trace_pbx) / unit;
+        r.dy = (by - g_trace_pby) / unit;
+        r.dz = (bz - g_trace_pbz) / unit;
+        r.snap_dist = hypotf(r.dx, r.dz);
+        r.root_delta = hypotf(rx - g_trace_prx, rz - g_trace_prz) / unit;
+    }
+    g_trace_pbx = bx; g_trace_pby = by; g_trace_pbz = bz;
+    g_trace_prx = rx; g_trace_prz = rz;
+    g_trace_prev_ok = 1;
+    r.owner = b ? (int)psp_read8(PES6_BALL_OWNER) : 0;
+    r.last_touch = (int)psp_read8(PES6_LAST_TOUCH);
+    r.b62 = b ? (int)psp_read8(b + 0x62u) : 0;
+    r.b67 = b ? (int)psp_read8(b + 0x67u) : 0;
+    r.attach = (r.owner == g_flick.who && !g_flick.launched) ? 1 : 0;
+    r.ball_written = ball_written ? 1 : 0;
+    r.clip_hold = (g_move->lift && !g_flick.launched) ? 1 : 0;
+    r.hopped = g_flick.hopped ? 1 : 0;
+    r.grip = g_flick.grip;
+    r.foot = g_trace_fl_foot ? g_trace_fl_foot : '-';
+    r.fl_w = g_trace_fl_w;
+    r.fl_slip = g_trace_fl_slip;
+    r.fl_max = g_trace_fl_max;
+    r.apply = g_skill_apply ? 1 : 0;
+    if (g_trace_n < 3) g_trace_ring[g_trace_n++] = r;
+    else { g_trace_ring[0] = g_trace_ring[1]; g_trace_ring[1] = g_trace_ring[2]; g_trace_ring[2] = r; }
+}
+static void flick_trace_dump(void) {
+    if (!flick_trace_clip()) return;
+    for (int i = 0; i < g_trace_n; i++) {
+        const skill_trace_rec *r = &g_trace_ring[i];
+        if (!r->valid) continue;
+        fprintf(stderr, "[skill] prelaunch %s f=%.0f snap_dist=%.4f dx=%.4f dz=%.4f dy=%.4f "
+                        "root_delta=%.4f attach=%d ball_written=%d clip_hold=%d owner=%d last_touch=%d "
+                        "b62=%d b67=%d hopped=%d grip=%d footLock=%c w=%.2f slip=%.3f max=%.3f apply=%d\n",
+                g_move->file, r->frame, r->snap_dist, r->dx, r->dz, r->dy, r->root_delta,
+                r->attach, r->ball_written, r->clip_hold, r->owner, r->last_touch, r->b62, r->b67,
+                r->hopped, r->grip, r->foot, r->fl_w, r->fl_slip, r->fl_max, r->apply);
+    }
+}
 static const char *const k_skill_ids[14] = {
     "arcoiris", "doble_toque", "doble_toque_basico", "doble_toque_parado", "doble_toque_salto",
     "doble_toque_salto_trote", "arcoiris_parado", "arcoiris_flick", "arcoiris_atras",
@@ -1035,6 +1106,11 @@ static void skill_end(void) {
     for (int i = 0; i < 2; i++) { g_skill_lock_ok[i] = 0; g_skill_lock_x[i] = g_skill_lock_z[i] = 0.0f; }
     g_skill_off_x = g_skill_off_z = 0.0f;
     g_skill_slip = 0.0f;
+    g_trace_n = 0;
+    g_trace_prev_ok = 0;
+    g_trace_pbx = g_trace_pby = g_trace_pbz = g_trace_prx = g_trace_prz = 0.0f;
+    g_trace_fl_foot = '-';
+    g_trace_fl_w = g_trace_fl_slip = g_trace_fl_max = 0.0f;
     skillclip_debug_clear();
 }
 
@@ -2217,6 +2293,8 @@ static void feint_state_hook(void) {
             const float u = fminf(1.0f, fmaxf(0.0f, (frame - g_move->from) / (g_move->ball[0].t - g_move->from))), k = u * u * (3.0f - 2.0f * u);
             g_flick.tx += g_flick.wx * k; g_flick.tz += g_flick.wz * k;
         }
+        g_trace_fl_foot = '-';
+        g_trace_fl_w = g_trace_fl_slip = g_trace_fl_max = 0.0f;
         if (g_skill_ok) {
             /* footLock sobre el tobillo dibujado: el ancla es la posicion mundial del pie y se
              * corrige la raiz con realimentacion (un cuadro de retraso de la pose dibujada), sin
@@ -2227,6 +2305,8 @@ static void feint_state_hook(void) {
             const float unit = 13465.0f / 52.5f;
             const float max_step = 0.25f * unit;
             float best_w = 0.0f, best_ex = 0.0f, best_ez = 0.0f;
+            char best_foot = '-';
+            float best_slip = 0.0f, best_max = 0.0f;
             g_skill_slip = 0.0f;
             for (int k = 0; k < 2; k++) {
                 const int foot = (k == 0) ? SKILL_FOOT_R : SKILL_FOOT_L;   /* a[0]=t1_12 R, a[1]=t1_13 L */
@@ -2244,12 +2324,23 @@ static void feint_state_hook(void) {
                     const float e = hypotf(ex, ez);
                     g_skill_slip = e;
                     if (e > max_step && e > 1e-6f) { ex *= max_step / e; ez *= max_step / e; }
-                    if (lw > best_w) { best_w = lw; best_ex = ex; best_ez = ez; }
+                    if (lw > best_w) {
+                        best_w = lw; best_ex = ex; best_ez = ez;
+                        best_foot = fname[0]; best_slip = e / unit; best_max = ms;
+                    }
                 } else {
                     if (g_skill_lock_ok[k] && g_skill_debug) fprintf(stderr, "[skill] footLock %s fin f %.0f\n", fname, frame);
                     g_skill_lock_ok[k] = 0;
+                    if (lw > best_w) {
+                        best_w = lw; best_foot = fname[0];
+                        best_slip = 0.0f; best_max = ms;
+                    }
                 }
             }
+            g_trace_fl_foot = best_foot;
+            g_trace_fl_w = best_w;
+            g_trace_fl_slip = best_slip;
+            g_trace_fl_max = best_max;
             /* El anclaje de raiz por footLock se aplica solo con PES6_SKILL_APPLY=1:
              * con las ventanas/manifiestos actuales desplaza al jugador respecto al balon
              * (retrasa el toque y arrastra/transporta el balon en arcoiris/sombrero). */
@@ -2293,13 +2384,24 @@ static void feint_state_hook(void) {
         !(flick_is_trap((int)(g_move - g_moves)) && (!psp_read8(PES6_LAST_TOUCH) || psp_read8(PES6_LAST_TOUCH) == g_flick.by))) return;
     if (g_flick.launched) { flick_boot_clear(frame); return; }
     const psp_cpu_state saved = psp_cpu;
+    const int trace_on = flick_trace_clip();
+    const uint32_t trace_b = trace_on ? psp_read32(PES6_BALL_PTR) : 0u;
+    const float trace_bx0 = trace_b ? psp_read_f32(trace_b + 0x10u) : 0.0f;
+    const float trace_by0 = trace_b ? psp_read_f32(trace_b + 0x14u) : 0.0f;
+    const float trace_bz0 = trace_b ? psp_read_f32(trace_b + 0x18u) : 0.0f;
     flick_hold(frame);
+    int trace_written = 0;
+    if (trace_on && trace_b)
+        trace_written = (fabsf(psp_read_f32(trace_b + 0x10u) - trace_bx0) > 1e-6f ||
+                         fabsf(psp_read_f32(trace_b + 0x14u) - trace_by0) > 1e-6f ||
+                         fabsf(psp_read_f32(trace_b + 0x18u) - trace_bz0) > 1e-6f);
     /* The normal croqueta's second hit is where the other boot meets the rolling ball, never later: it went through
      * the foot waiting for the clip's frame. */
     const int step = flick_is_sole((int)(g_move - g_moves));
     const int met = flick_is_doubletouch((int)(g_move - g_moves)) && flick_dt_met();
     const int nutmeg = flick_is_nutmeg((int)(g_move - g_moves));
     if ((frame < g_move->touch && !met) || (nutmeg && frame < g_move->touch + DT_HIT_WAIT && !flick_boot_on_ball())) {
+        if (trace_on) flick_trace_record(ch, frame, trace_written);
         psp_cpu = saved;
         flick_boot_clear(frame);
         return;
@@ -2325,6 +2427,7 @@ static void feint_state_hook(void) {
     psp_cpu = saved;
     g_flick.launched = 1;
     flick_boot_clear(frame);
+    if (trace_on) flick_trace_dump();
     fprintf(stderr, "[flick] launch f %u frame %.0f\n", pes6_scene_frame(), frame);
 }
 

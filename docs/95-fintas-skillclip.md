@@ -262,3 +262,14 @@ prueba en dispositivo Android (el overlay solo se dibuja con debug activo).
   `arcoiris_atras`/croquetas) con los frames reales de `launch`/`hop`, y rediseñar el
   `footLock` para que la corrección no desplace al jugador respecto al toque. No se tocan los
   manifiestos en este cambio.
+
+## 15. Traza prelaunch de arcoiris (01/01/2027)
+
+- Instrumentacion solo de observacion en `feint_state_hook()` (`runtime/common/rules.c`):
+  anillo de los 3 cuadros previos al `launch` para `arcoiris.mot`, `arcoiris_parado.mot`,
+  `arcoiris_flick` y `arcoiris_atras`; al llegar al launch se vuelcan justo antes de
+  `[flick] launch ...` con: `f`, `snap_dist` (delta XZ del balon en m), `dx/dz/dy`,
+  `root_delta` (desplazamiento XZ de la raiz en m), `attach` (`owner==who && !launched`),
+  `ball_written` (si `flick_hold` cambio la posicion del balon ese cuadro), `clip_hold`,
+  `owner`, `last_touch`, `b62`, `b67`, `hopped`, `grip` y `footLock` (`L/R`, `w`, `slip`,
+  `max`, `apply`). No modifica el juego; `apply=0/1` refleja `PES6_SKILL_APPLY`.
