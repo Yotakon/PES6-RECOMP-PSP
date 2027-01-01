@@ -198,9 +198,24 @@ static int pc_load(const char *path, pcmodel *m) {
     }
     if (!nl) { nl = 1; largo[0] = k; tira_tv[0] = nv; tira_tf[0] = (k > 2) ? k - 2 : 1; }
 
-    /* 15 gestos detras de los vertices */
+    /* 15 gestos detras de los vertices. El contador u32(base) viene corrupto en algunos .bin
+     * del GDB (Cech, Scholes, Howard, GrayMichael, StubbsAlan: 0 o basura de float); las 15
+     * cabeceras que empiezan en base+4 siguen siendo validas y se reconocen por si mismas. */
     const size_t base = (size_t)vb + 16 + (size_t)nv * stride;
-    if (base + 4 + 12 * MORPHS <= len && r32(p + base) == MORPHS) {
+    int hay_morph = base + 4 + 12 * MORPHS <= len && r32(p + base) == MORPHS;
+    if (!hay_morph && base + 4 + 12 * MORPHS <= len) {
+        uint32_t visto = 0;
+        hay_morph = 1;
+        for (int t = 0; t < MORPHS && hay_morph; t++) {
+            const uint8_t *h = p + base + 4 + 12 * t;
+            const uint32_t g = r16(h), num = r16(h + 2), iv = r32(h + 4), dv = r32(h + 8);
+            if (g >= MORPHS || (visto & (1u << g)) ||
+                base + iv + 2 * (size_t)num > len || base + dv + 12 * (size_t)num > len) hay_morph = 0;
+            else visto |= 1u << g;
+        }
+        if (visto != (1u << MORPHS) - 1) hay_morph = 0;
+    }
+    if (hay_morph) {
         m->morph = calloc((size_t)MORPHS * nv * 3, sizeof(float));
         if (!m->morph) goto end;
         for (int t = 0; t < MORPHS; t++) {

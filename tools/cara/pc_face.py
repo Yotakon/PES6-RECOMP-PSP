@@ -275,8 +275,20 @@ def pc_morphs(path):
     vb = struct.unpack_from("<I", m, 0x10)[0]
     cnt, stride = struct.unpack_from("<HH", m, vb + 8)
     base = vb + 16 + cnt * stride
-    if base + 4 > len(m) or struct.unpack_from("<I", m, base)[0] != 15:
+    if base + 4 + 12 * 15 > len(m):
         return {}
+    # El contador u32(base) viene corrupto en algunos .bin del GDB (Cech, Scholes, Howard,
+    # GrayMichael, StubbsAlan: 0 o basura de float); las 15 cabeceras de base+4 son validas.
+    if struct.unpack_from("<I", m, base)[0] != 15:
+        visto = set()
+        for k in range(15):
+            g, num, iv, dv = struct.unpack_from("<HHII", m, base + 4 + 12 * k)
+            if (g >= 15 or g in visto or base + iv + 2 * num > len(m) or
+                    base + dv + 12 * num > len(m)):
+                return {}
+            visto.add(g)
+        if len(visto) != 15:
+            return {}
     out = {}
     for k in range(15):
         g, num, iv, dv = struct.unpack_from("<HHII", m, base + 4 + 12 * k)

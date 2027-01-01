@@ -1319,6 +1319,14 @@ El runtime lee todos los `.p6pak` de `assets/stadiums/` (p. ej. `stadium_00.p6pa
   `.bin` de 511 vertices (cabeza en dos tiras, p. ej. Djemba-Djemba) y los de orden
   cabeza-primero (Gresko, Teale, Radzinski) ya dan `part[3]=(12,52,8)`. El pelo no se reordena
   ni se trocea.
+- **Contador de gestos corrupto en 5 caras del GDB (01/01/2027):** `Cech`, `Scholes`, `Howard`,
+  `GrayMichael` y `StubbsAlan` (faces/EPL) tienen el u32 del contador de gestos en `base` con
+  valor 0 o basura (p. ej. `0xB5A00000`), pero las 15 cabeceras de gesto de `base+4` son
+  validas. Al exigir `==15` se tomaban por pelo (sin gestos): no se clasificaban las tiras,
+  `part[3]=0` y la cara entera salia con el atlas (ojos/boca muestreando la zona de barba del
+  atlas: cara sin ojos). `pc_morphs` y `pc_load` aceptan ahora el bloque si las 15 cabeceras
+  validan (ids 0..14 unicos y offsets dentro del bloque). Cech y Scholes ya dan 15 gestos,
+  `part[3]=(12,52,8)`, `cara`+`pelo`; probado con el conversor C real.
 
 ### Pelo PES 6 PC como P6M1 y fusion cara+pelo con map.txt (01/01/2027)
 
@@ -1347,3 +1355,8 @@ El runtime lee todos los `.p6pak` de `assets/stadiums/` (p. ej. `stadium_00.p6pa
   formato (los `.bin` de pelo no traen nombre ni bandera de textura) y 1496 si figura en
   `hair/map.txt` (linea 1184); para dejarle solo la cara hay que quitar su linea del mapa o
   ignorar ese pelo en la conversion. El resto de `.bin` de pelo (384 pares) son normales.
+- **Prueba headless de cara sola:** con `10.p6m` = cara sola de 1496 (material `cara`, sin
+  `pelo`) y la apariencia de 1496 copiada al jugador 10 del save, la pantalla Editar jugador >
+  Cabeza muestra la cara con ojos y boca y el pelo del juego (el stock de la ficha: melena
+  oscura con cinta, `Straight 1`), sin el atlas beige del `.bin` de pelo. Captura en
+  `shot_s6_003150.ppm` (300 s de reloj emulado, host headless).
