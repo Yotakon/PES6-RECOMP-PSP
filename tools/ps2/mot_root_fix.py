@@ -23,6 +23,8 @@ Uso:
   mot_root_fix.py report --feints DIR --body body.p6m
                        [--modes tools/data/fintas_root_modes.json] [--out DIR]
                        [--only ID ...]
+  mot_root_fix.py apply --feints SRC --out DST --body body.p6m
+                       [--modes ...] [--legacy] [--copy-sidecars] [--only ID ...]
 
 El reporte por clip incluye y_ref_new/y_ref_target, delta Y, modo X/Z, distancia
 minima al suelo en cuadros de contacto y outliers (apoyo flotante o penetracion)
@@ -33,6 +35,8 @@ import csv
 import json
 import math
 import os
+import shutil
+import struct
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -362,9 +366,85 @@ def write_reports(outdir, reports):
                 w.writerow(row)
 
 
+def read_mot_keys(path, legacy=False):
+    """Lee un .mot PES6 PS2 tipo 2 estricto (mismo formato que fintas_skill.read_mot).
+
+    legacy=False: reflexion Y solo en la raiz (convencion de los .mot reconstruidos 30 Hz).
+    legacy=True:  reflexion Y en los 19 huesos (convencion de los .mot antiguos 15 Hz;
+                  docs/95 §1/§21; el lector antiguo de fintas_skill.py lo hacia asi).
+    Devuelve (max_time, [(t, root, [19 quats])])."""
+    b = open(path, "rb").read()
+    if len(b) < 0x1C:
+        raise ValueError("%s: mot truncado" % path)
+    anim = struct.unpack_from("<I", b, 0x18)[0]
+    if anim < 0x1C or anim + 0x1C > len(b):
+        raise ValueError("%s: offset de bloque invalido" % path)
+    magic, flags = struct.unpack_from("<II", b, anim)
+    if magic != 0x20011119:
+        raise ValueError("%s: mot sin magia 0x20011119" % path)
+    if ((flags >> 28) & 15) != 2 or not (flags & 2) or (flags & 8):
+        raise ValueError("%s: flags 0x%08X no son tipo 2 comprimido" % (path, flags))
+    max_time = struct.unpack_from("<f", b, anim + 8)[0]
+    if not math.isfinite(max_time) or max_time <= 0.0:
+        raise ValueError("%s: max_time invalido" % path)
+    table = anim + struct.unpack_from("<I", b, anim + 0x10)[0]
+    first = anim + 0x1C
+    if table < first + 4 or table + 4 > len(b):
+        raise ValueError("%s: tabla de claves fuera del archivo" % path)
+    n = struct.unpack_from("<I", b, table)[0]
+    if n < 1 or n > 4096 or first + 164 * n != table:
+        raise ValueError("%s: %d claves no contiguas hasta la tabla" % (path, n))
+    if table + 4 + 8 * n > len(b):
+        raise ValueError("%s: tabla de claves truncada" % path)
+    times = [0.0] * n
+    for j in range(n - 1):
+        t, off = struct.unpack_from("<fI", b, table + 4 + 8 * j)
+        if off != 0x1C + 164 * j or not math.isfinite(t) or not (t > times[j]):
+            raise ValueError("%s: tabla de claves invalida en %d" % (path, j))
+        times[j + 1] = float(t)
+    st, so = struct.unpack_from("<fI", b, table + 4 + 8 * (n - 1))
+    if st != 0.0 or so != 0x1C + 164 * (n - 1):
+        raise ValueError("%s: centinela final invalido" % path)
+    if abs(times[-1] - max_time) > 1e-5 * max(1.0, max_time):
+        raise ValueError("%s: max_time no coincide con la ultima clave" % path)
+    keys = []
+    for i, t in enumerate(times):
+        base = first + 164 * i
+        raw = [struct.unpack_from("<4h", b, base)] + [struct.unpack_from("<4h", b, base + 20 + 8 * k)
+                                                      for k in range(18)]
+        rp = struct.unpack_from("<3f", b, base + 8)
+        if not all(math.isfinite(x) for x in rp):
+            raise ValueError("%s: posicion de raiz no finita en clave %d" % (path, i))
+        qs = []
+        for j, v in enumerate(raw):
+            q = FS.qnorm([v[0] / 32767.0, v[1] / 32767.0, v[2] / 32767.0, v[3] / 32767.0])
+            if j == 0 or legacy:
+                q = [-q[0], q[1], -q[2], q[3]]
+            qs.append(q)
+        keys.append((float(t), [float(rp[0]), -float(rp[1]), float(rp[2])], qs))
+    return float(max_time), keys
+
+
+def patch_mot_root(src, dst, fixed_keys):
+    """Copia src a dst cambiando SOLO la posicion de raiz de cada clave (conserva
+    header, tiempos, tabla y cuaterniones de raiz/hijos byte a byte)."""
+    b = bytearray(open(src, "rb").read())
+    anim = struct.unpack_from("<I", b, 0x18)[0]
+    table = anim + struct.unpack_from("<I", b, anim + 0x10)[0]
+    n = struct.unpack_from("<I", b, table)[0]
+    if n != len(fixed_keys):
+        raise ValueError("%s: %d claves, se esperaban %d" % (src, n, len(fixed_keys)))
+    first = anim + 0x1C
+    for i, (_f, rp, _qs) in enumerate(fixed_keys):
+        base = first + 164 * i + 8
+        struct.pack_into("<3f", b, base, float(rp[0]), -float(rp[1]), float(rp[2]))
+    os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
+    open(dst, "wb").write(bytes(b))
+
+
 def _mot_to_fps_keys(path):
     """Lee un .mot de 30 Hz y devuelve claves (frame30, root, quats)."""
-    max_time, keys = FS.read_mot(path)
+    _max_time, keys = read_mot_keys(path, legacy=False)
     out = []
     for i, (t, rp, qs) in enumerate(keys):
         f = round(t * FS.MOTION_HZ)
@@ -401,6 +481,48 @@ def cmd_report(a):
     return 1 if any(r["verdict"] == "REJECT" for r in reports) else 0
 
 
+def cmd_apply(a):
+    feints = a.feints or FS.default_feints()
+    body = FS.find_body(a.body)
+    rig = FS.read_p6m_rig(body)
+    foot_mesh = FS.read_foot_mesh(body, rig)
+    meta = load_metadata(a.modes)
+    os.makedirs(a.out, exist_ok=True)
+    reports = []
+    ids = a.only or FS.MOVE_ORDER
+    for mid in ids:
+        src = os.path.join(feints, mid + ".mot")
+        if not os.path.isfile(src):
+            continue
+        _mt, samples = read_mot_keys(src, legacy=a.legacy)
+        if a.legacy:
+            keys = [(i, rp, qs) for i, (_t, rp, qs) in enumerate(samples)]
+        else:
+            keys = _mot_to_fps_keys(src)
+        cfg = clip_config(meta, mid)
+        fixed, rep = apply_root_fix(keys, rig, foot_mesh, cfg, clip_id=mid)
+        dst = os.path.join(a.out, mid + ".mot")
+        patch_mot_root(src, dst, fixed)
+        rep["legacyMot"] = bool(a.legacy)
+        rep["keys"] = len(keys)
+        rep["duration"] = round(samples[-1][0], 4)
+        reports.append(rep)
+        if a.copy_sidecars:
+            for suf in (".root", ".ball", ".hit", ".foot"):
+                side = src + suf
+                if os.path.isfile(side):
+                    shutil.copy2(side, dst + suf)
+        print("%-6s %-24s xz=%-11s dY=%+.4f m ref=%+.4f m claves=%2d gap[min/max]=%+.4f/%+.4f outliers=%d [%s]"
+              % (rep["verdict"], mid, rep["xzMode"], rep["deltaYM"], rep["yRefNewM"], len(keys),
+                 rep["contactMinGapM"] if rep["contactMinGapM"] is not None else 0.0,
+                 rep["contactMaxGapM"] if rep["contactMaxGapM"] is not None else 0.0,
+                 rep["outlierCount"], rep["referenceSource"]))
+    if reports:
+        write_reports(a.out, reports)
+        print("reporte: %s/rootfix_report.{json,csv}" % a.out)
+    return 1 if any(r["verdict"] == "REJECT" for r in reports) else 0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -411,6 +533,15 @@ def main():
     r.add_argument("--out", default=None, help="directorio para rootfix_report.{json,csv}")
     r.add_argument("--only", action="append", default=[], help="solo estos ids (repetible)")
     r.set_defaults(func=cmd_report)
+    ap_ = sub.add_parser("apply", help="aplica la correccion raiz a .mot existentes (nuevos o legacy)")
+    ap_.add_argument("--feints", required=True, help="directorio de .mot de entrada")
+    ap_.add_argument("--out", required=True, help="directorio de salida de .mot corregidos")
+    ap_.add_argument("--body", default=None, help="cuerpo P6M con el rig y la malla de botas")
+    ap_.add_argument("--modes", default=DEFAULT_MODES_PATH, help="metadatos por clip/ID")
+    ap_.add_argument("--legacy", action="store_true", help=".mot antiguos: reflexion Y en los 19 huesos, claves 15 Hz")
+    ap_.add_argument("--copy-sidecars", action="store_true", help="copia .root/.ball/.hit/.foot junto al .mot")
+    ap_.add_argument("--only", action="append", default=[], help="solo estos ids (repetible)")
+    ap_.set_defaults(func=cmd_apply)
     a = ap.parse_args()
     return a.func(a)
 

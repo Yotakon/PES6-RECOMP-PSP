@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "description": "Modos de pista raiz para los 14 .mot antiguos (15 Hz, reflexion Y en los 19 huesos). X/Z en legacy_ref con el pivote explicito de cada clip; Y se corrige con el suelo del P6M y la malla de botas.",
+  "defaults": {
+    "xzMode": "legacy_ref",
+    "yRefTarget": "rest_floor",
+    "referenceStat": "min",
+    "contactBandM": 0.055,
+    "outlierThresholdM": 0.03,
+    "fallbackStat": "frame0",
+    "fallbackPercentile": 5.0,
+    "xzRefFrame": 0
+  },
+  "clips": {
+    "arcoiris": {"legacyRef": {"x": 0.0, "z": -44.0}},
+    "doble_toque": {"legacyRef": {"x": 0.0, "z": 33.5}},
+    "doble_toque_basico": {"legacyRef": {"x": 0.0, "z": 34.0}},
+    "doble_toque_parado": {"legacyRef": {"x": 0.0, "z": 34.0}},
+    "doble_toque_salto": {"legacyRef": {"x": 0.0, "z": 33.5}},
+    "doble_toque_salto_trote": {"legacyRef": {"x": 0.0, "z": 33.5}},
+    "arcoiris_parado": {"legacyRef": {"x": 0.0, "z": -44.0}},
+    "arcoiris_flick": {"legacyRef": {"x": 0.0, "z": -44.0}},
+    "arcoiris_atras": {"legacyRef": {"x": 0.0, "z": -44.0}},
+    "tunel_parado": {"legacyRef": {"x": 0.0, "z": 34.0}},
+    "tunel_trote": {"legacyRef": {"x": 0.0, "z": 34.0}},
+    "control_pie": {"legacyRef": {"x": 0.0, "z": 34.0}},
+    "control_rodilla": {"legacyRef": {"x": 0.0, "z": 34.0}},
+    "sombrero_recibido": {"legacyRef": {"x": 0.0, "z": 34.0}}
+  }
+}

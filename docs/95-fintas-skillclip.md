@@ -491,3 +491,29 @@ y `dt18_all.cpk` (constant_match.bin), extraidos en carpeta temporal con `tools/
   Headless (`hl15`, arcoiris en carrera): Eto'o de pie durante la finta (790/794/802),
   sin postura sentada; `hit_place` del toque conserva la altura. Dispositivo actualizado
   con los 14 juegos y manifiestos; respaldo original intacto.
+
+
+## 25. Sistema de pista raiz aplicado a los .mot antiguos (01/01/2027)
+
+- Peticion del usuario: la animacion de correr posterior debe ser la del juego; volver a los
+  `.mot` antiguos y aplicarles el sistema de §24 en lugar de los reconstruidos 30 Hz.
+- `tools/ps2/mot_root_fix.py` admite ya `.mot` legacy (`apply --legacy`): lector estricto con
+  **reflexion Y en los 19 huesos** (convencion de los antiguos, docs §1/§21), claves 15 Hz
+  conservadas, y escritura que parchea **solo** la posicion de raiz de cada clave (header,
+  tiempos, tabla y cuaterniones de raiz/hijos quedan byte a byte iguales). `read_mot_keys`/
+  `patch_mot_root` son las funciones nuevas; `apply` copia opcionalmente sidecars
+  (`--copy-sidecars`).
+- Metadatos nuevos `tools/data/fintas_root_modes_legacy.json`: las 14 usan `legacy_ref` en
+  X/Z con el pivote explicito de cada clip (`x=0`; `z=-44` en la familia arcoiris,
+  `z=33.5/34` en el resto), y `yRefTarget=rest_floor`, `referenceStat=min`, `contactBandM=0.055`,
+  `outlierThresholdM=0.03`. El pivote antiguo no se mueve; no se copia la raiz de ningun clip.
+- Resultado del lote antiguo (respaldo `fintas_backup_pre_pes2021_20270101`, 14 `.mot`):
+  delta Y uniforme `+0.0555..+0.1512 m` (todos suben porque en la geometria legacy los pies
+  quedaban 5,5-15,1 cm por debajo de `floor_y`), `contactMinGapM=0`,
+  `contactMaxGapM=0.0357..0.0549 m`, outliers 2-10; `control_pie` +0.0787 m, `arcoiris`
+  +0.1036 m, `arcoiris_flick` +0.1512 m. Reporte:
+  `/data/data/com.termux/files/usr/tmp/opencode/oldfeints_rootfix/rootfix_report.{json,csv}`.
+- Dispositivo: se sustituyen solo los 14 `.mot` por los antiguos con raiz corregida; los
+  sidecars `.root/.ball/.hit/.foot` y `skillclips/` siguen siendo los de PES 2021. Headless
+  `hl16` (arcoiris en carrera): el clip antiguo se carga y dispara (`hit_place` f=20..30,
+  `launch f 796`), con capturas 770/780/790/794/798/802. Respaldo original intacto.
