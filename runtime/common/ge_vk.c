@@ -44,7 +44,6 @@ static PFN_vkGetPipelineCacheData pf_vkGetPipelineCacheData;
 static PFN_vkDestroyPipelineCache pf_vkDestroyPipelineCache;
 static PFN_vkAllocateCommandBuffers pf_vkAllocateCommandBuffers;
 static PFN_vkAllocateDescriptorSets pf_vkAllocateDescriptorSets;
-static PFN_vkFreeDescriptorSets pf_vkFreeDescriptorSets;
 static PFN_vkCreateQueryPool pf_vkCreateQueryPool;
 static PFN_vkCmdResetQueryPool pf_vkCmdResetQueryPool;
 static PFN_vkCmdWriteTimestamp pf_vkCmdWriteTimestamp;
@@ -138,7 +137,6 @@ static PFN_vkWaitForFences pf_vkWaitForFences;
 #define vkDestroyPipelineCache pf_vkDestroyPipelineCache
 #define vkAllocateCommandBuffers pf_vkAllocateCommandBuffers
 #define vkAllocateDescriptorSets pf_vkAllocateDescriptorSets
-#define vkFreeDescriptorSets pf_vkFreeDescriptorSets
 #define vkCreateQueryPool pf_vkCreateQueryPool
 #define vkCmdResetQueryPool pf_vkCmdResetQueryPool
 #define vkCmdWriteTimestamp pf_vkCmdWriteTimestamp
@@ -244,7 +242,6 @@ static void vk_resolve(VkInstance inst) {
     pf_vkDestroyPipelineCache = (PFN_vkDestroyPipelineCache)pf_gipa(inst, "vkDestroyPipelineCache");
     pf_vkAllocateCommandBuffers = (PFN_vkAllocateCommandBuffers)pf_gipa(inst, "vkAllocateCommandBuffers");
     pf_vkAllocateDescriptorSets = (PFN_vkAllocateDescriptorSets)pf_gipa(inst, "vkAllocateDescriptorSets");
-    pf_vkFreeDescriptorSets = (PFN_vkFreeDescriptorSets)pf_gipa(inst, "vkFreeDescriptorSets");
     pf_vkCreateQueryPool = (PFN_vkCreateQueryPool)pf_gipa(inst, "vkCreateQueryPool");
     pf_vkCmdResetQueryPool = (PFN_vkCmdResetQueryPool)pf_gipa(inst, "vkCmdResetQueryPool");
     pf_vkCmdWriteTimestamp = (PFN_vkCmdWriteTimestamp)pf_gipa(inst, "vkCmdWriteTimestamp");
@@ -857,11 +854,10 @@ static int vk_tex_image(gl_tex *e, int w, int h, int levels) {
 
 static void vk_drop_tex_image(gl_tex *e) {
     g_st_tex_d++;
-    /* The 16 descriptor sets of the texture come from the shared pool and were never given back: every
-     * texture evicted from the cache (the game streams textures) left its sets allocated, and the Adreno
-     * driver keeps them in host memory (scudo) forever. That is the leak the GL backend does not have
-     * (docs/43). Free them with the image. */
-    if (e->set[0]) { vkFreeDescriptorSets(G.dev, G.dpool, VK_DS_PER_TEX, e->set); memset(e->set, 0, sizeof e->set); g_st_sets_d += VK_DS_PER_TEX; }
+    /* Los descriptor sets de la ranura no se liberan: en Adreno 650 vkFreeDescriptorSets bloquea la CPU
+     * cientos de ms (perfil del 01/01/2027: 380 ms en un tirón de 360 ms, docs/94). Cada ranura de
+     * G.tex conserva sus VK_DS_PER_TEX sets y vk_upload_mips los reescribe con vk_write_sets al recrear
+     * la imagen; el pool ya dimensiona 1024 ranuras + 8 fijas (VK_DS_TOTAL). */
     if (e->view) vkDestroyImageView(G.dev, e->view, NULL);
     if (e->img) vkDestroyImage(G.dev, e->img, NULL);
     if (e->slab) { vk_slab_free(e->slab, e->soff, e->ssize); g_tex_bytes -= e->ssize; e->slab = 0; }
@@ -1710,11 +1706,10 @@ int pes6_ge_gl_enable(int scale) {
         { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, VK_DS_TOTAL },
         { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1 } };
     VkDescriptorPoolCreateInfo dpi = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
-    /* vkFreeDescriptorSets only returns the sets to the pool when it was created with
-     * FREE_DESCRIPTOR_SET_BIT. Without it the frees in vk_drop_tex_image were ignored: after
-     * streaming ~16 500 textures (balls preview, match) the pool ran dry and every later draw
-     * fell back to the dummy white texture (black text blocks, missing menus). */
-    dpi.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
+    /* Sin FREE_DESCRIPTOR_SET_BIT: los sets de cada ranura de textura no se devuelven al pool, se
+     * reutilizan siempre en la misma ranura (vk_drop_tex_image solo destruye imagen/vista). El pool
+     * cubre las 1024 ranuras de G.tex más 8 fijas (rtex, dummy, font, img, canvas). */
+    dpi.flags = 0;
     dpi.maxSets = VK_DS_TOTAL + 2; dpi.poolSizeCount = 3; dpi.pPoolSizes = ps;
     VKOK(vkCreateDescriptorPool(G.dev, &dpi, NULL, &G.dpool));
     if (vk_make_buffer(VK_XF_RING, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
