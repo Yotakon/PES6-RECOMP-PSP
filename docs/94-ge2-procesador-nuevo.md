@@ -52,4 +52,5 @@ Log `pes6.log` con `PES6_VK_PERF=1 PES6_GL_TIMING=1 PES6_SLOW_LOG=1`, resolució
   `vkFreeDescriptorSets` en `vk_drop_tex_image`; conservar los `VK_DS_PER_TEX` (24) sets de
   cada ranura `gl_tex` y reutilizarlos al recrear la imagen (`vk_write_sets` ya los actualiza).
   El pool `VK_DS_TOTAL = 24*(1024+8)` cubre las 1024 ranuras más las fijas; se quita
-  `FREE_DESCRIPTOR_SET_BIT` del pool y la carga del puntero `vkFreeDescriptorSets`.
+  `FREE_DESCRIPTOR_SET_BIT` del pool del GE (el puntero `vkFreeDescriptorSets` se conserva
+  porque lo usa el pool de P6VK en `p6vk2d.c`).

@@ -44,6 +44,7 @@ static PFN_vkGetPipelineCacheData pf_vkGetPipelineCacheData;
 static PFN_vkDestroyPipelineCache pf_vkDestroyPipelineCache;
 static PFN_vkAllocateCommandBuffers pf_vkAllocateCommandBuffers;
 static PFN_vkAllocateDescriptorSets pf_vkAllocateDescriptorSets;
+static PFN_vkFreeDescriptorSets pf_vkFreeDescriptorSets;
 static PFN_vkCreateQueryPool pf_vkCreateQueryPool;
 static PFN_vkCmdResetQueryPool pf_vkCmdResetQueryPool;
 static PFN_vkCmdWriteTimestamp pf_vkCmdWriteTimestamp;
@@ -137,6 +138,7 @@ static PFN_vkWaitForFences pf_vkWaitForFences;
 #define vkDestroyPipelineCache pf_vkDestroyPipelineCache
 #define vkAllocateCommandBuffers pf_vkAllocateCommandBuffers
 #define vkAllocateDescriptorSets pf_vkAllocateDescriptorSets
+#define vkFreeDescriptorSets pf_vkFreeDescriptorSets
 #define vkCreateQueryPool pf_vkCreateQueryPool
 #define vkCmdResetQueryPool pf_vkCmdResetQueryPool
 #define vkCmdWriteTimestamp pf_vkCmdWriteTimestamp
@@ -242,6 +244,7 @@ static void vk_resolve(VkInstance inst) {
     pf_vkDestroyPipelineCache = (PFN_vkDestroyPipelineCache)pf_gipa(inst, "vkDestroyPipelineCache");
     pf_vkAllocateCommandBuffers = (PFN_vkAllocateCommandBuffers)pf_gipa(inst, "vkAllocateCommandBuffers");
     pf_vkAllocateDescriptorSets = (PFN_vkAllocateDescriptorSets)pf_gipa(inst, "vkAllocateDescriptorSets");
+    pf_vkFreeDescriptorSets = (PFN_vkFreeDescriptorSets)pf_gipa(inst, "vkFreeDescriptorSets");
     pf_vkCreateQueryPool = (PFN_vkCreateQueryPool)pf_gipa(inst, "vkCreateQueryPool");
     pf_vkCmdResetQueryPool = (PFN_vkCmdResetQueryPool)pf_gipa(inst, "vkCmdResetQueryPool");
     pf_vkCmdWriteTimestamp = (PFN_vkCmdWriteTimestamp)pf_gipa(inst, "vkCmdWriteTimestamp");
