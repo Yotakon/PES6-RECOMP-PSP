@@ -1,0 +1,15 @@
+name: Fintas SkillClipSpec
+on:
+  push:
+    paths: ['tools/fintas_skill.py', 'tools/skillclip_test.c', 'tools/fintas_skill_test.sh',
+            'runtime/common/skillclip.*', 'tools/data/fintas_skill/**', 'docs/feints-calibration.md',
+            'docs/95-fintas-skillclip.md', '.github/workflows/fintas-skill.yml']
+  pull_request:
+    paths: ['tools/fintas_skill.py', 'tools/skillclip_test.c', 'runtime/common/skillclip.*', 'tools/data/fintas_skill/**']
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validador y prueba host del controlador
+        run: bash tools/fintas_skill_test.sh

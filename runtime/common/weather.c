@@ -4,6 +4,7 @@
  * 0x185050, snow at 0x183F10 / 0x1845E0 / 0x184200. Units are the game's, y grows downwards and the
  * pitch is at y = 0. */
 #include "weather.h"
+#include "skillclip.h"
 #include "weather_ps2_data.h"
 
 #include "ge.h"
@@ -1088,6 +1089,7 @@ static int draw(const float view[12], pes6_ge_pt *out, int max) {
     if (kind == RAIN) splash_draw();
     if (kind == SNOW) snow_draw(view, wide);
     if (match && winter) vaho_draw(view);
+    if (m.n < max) m.n += pes6_skill_debug_overlay(out + m.n, max - m.n);
     return m.n;
 }
 

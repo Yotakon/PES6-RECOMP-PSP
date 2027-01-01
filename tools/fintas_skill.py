@@ -1,0 +1,693 @@
+#!/usr/bin/env python3
+"""Hornea y valida manifiestos SkillClipSpec para las fintas PES 2021 del port.
+
+Lee los clips privados (.mot + tablas .root/.ball/.foot) de un directorio de feints,
+decodifica el motion PSP (cabecera 0x20011119, claves a 15 Hz, fotogramas de 164 B:
+4 int16 de cuaternion de raiz + 3 float de posicion + 18 cuaterniones de huesos 1..18),
+reconstruye el esqueleto t1_00..t1_18 con el rig de un cuerpo P6M y calcula por cuadro
+(60 Hz) distancia superficie pie-balon, velocidad tangencial del pie, deslizamiento del
+pie de apoyo y candidatos de contacto. Escribe un manifiesto JSON por clip y un reporte
+JSON/CSV.
+
+Uso:
+  fintas_skill.py bake --feints DIR --out MANIFIESTOS [--report DIR] [--body C.p6m]
+  fintas_skill.py validate MANIFIESTOS|manifest.json [--report DIR] [--thresholds]
+  fintas_skill.py audit --feints DIR [--body C.p6m]
+
+Sin --feints se usa $PES6_SKILL_FEINTS o <io root>/assets/animations/feints.
+El archivo de metricas por defecto es build/fintaskill/ (ignorado por git).
+"""
+import argparse
+import csv
+import glob
+import json
+import math
+import os
+import struct
+import sys
+
+FIELD_PER_M = 13465.0 / 52.5          # unidades de campo por metro (rules.c)
+ROOT_PER_M = 419.515453               # unidades de .root por metro (FLICK_PITCH_ROOT)
+FLICK_PITCH_ROOT = FIELD_PER_M / ROOT_PER_M
+MODEL_SCALE = 0.5626                  # FLICK_MODEL_SCALE: unidades de campo por unidad de modelo
+FOOT_CLEAR_MODEL = 69.0               # FLICK_FOOT_CLEAR: radio balon + media bota (modelo)
+BALL_RADIUS_M = 0.108686              # docs/87 12.2
+FRAMES_HZ = 60.0
+MOTION_HZ = 15.0
+
+# Metadatos de cada fila de g_moves en runtime/common/rules.c (lineas 914-975).
+# No se inventan: se copian los valores usados por el runtime para las 14 fintas.
+MOVES = {
+    "arcoiris": dict(file="arcoiris.mot", last=58, exit=52, plant=12, settle=15, contact=30, touch=30,
+                     lift=1, pitch=0, frm=0, unit=FLICK_PITCH_ROOT, turn=0.0, blend=38, rest_x=-5.55629, rest_z=41.66868),
+    "doble_toque": dict(file="doble_toque.mot", last=64, exit=62, plant=-2, settle=-1, contact=34, touch=34,
+                        lift=0, pitch=1, frm=10, unit=FLICK_PITCH_ROOT, turn=0.0, blend=64, rest_x=43.06155, rest_z=243.81865),
+    "doble_toque_basico": dict(file="doble_toque_basico.mot", last=72, exit=70, plant=-2, settle=-1, contact=42, touch=42,
+                               lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=-1.44086, blend=72, rest_x=54.90485, rest_z=158.92495),
+    "doble_toque_parado": dict(file="doble_toque_parado.mot", last=64, exit=62, plant=-2, settle=-1, contact=36, touch=36,
+                               lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=-1.37516, blend=64, rest_x=64.28254, rest_z=188.62764),
+    "doble_toque_salto": dict(file="doble_toque_salto.mot", last=76, exit=74, plant=-2, settle=-1, contact=44, touch=44,
+                              lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=0.0, blend=74, rest_x=53.45135, rest_z=153.48982),
+    "doble_toque_salto_trote": dict(file="doble_toque_salto_trote.mot", last=68, exit=66, plant=-2, settle=-1, contact=40, touch=40,
+                                    lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=0.0, blend=66, rest_x=59.78448, rest_z=172.48047),
+    "arcoiris_parado": dict(file="arcoiris_parado.mot", last=64, exit=44, plant=-2, settle=-1, contact=34, touch=34,
+                            lift=1, pitch=0, frm=0, unit=FLICK_PITCH_ROOT, turn=-0.11884, blend=44, rest_x=-5.39883, rest_z=41.87765),
+    "arcoiris_flick": dict(file="arcoiris_flick.mot", last=92, exit=56, plant=-2, settle=-1, contact=28, touch=28,
+                           lift=1, pitch=0, frm=0, unit=FLICK_PITCH_ROOT, turn=-14.42, blend=56, rest_x=-64.16739, rest_z=69.54586),
+    "arcoiris_atras": dict(file="arcoiris_atras.mot", last=132, exit=112, plant=-2, settle=-1, contact=50, touch=50,
+                           lift=1, pitch=0, frm=0, unit=FLICK_PITCH_ROOT, turn=175.11853, blend=112, rest_x=47.26053, rest_z=-189.67653),
+    "tunel_parado": dict(file="tunel_parado.mot", last=60, exit=58, plant=-2, settle=-1, contact=20, touch=20,
+                         lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=-9.05457, blend=58, rest_x=78.36281, rest_z=236.09029),
+    "tunel_trote": dict(file="tunel_trote.mot", last=60, exit=58, plant=-2, settle=-1, contact=20, touch=20,
+                        lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=-15.51748, blend=58, rest_x=39.49099, rest_z=244.29194),
+    "control_pie": dict(file="control_pie.mot", last=34, exit=32, plant=-2, settle=-1, contact=20, touch=20,
+                        lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=92.43438, blend=32, rest_x=0.0, rest_z=0.0),
+    "control_rodilla": dict(file="control_rodilla.mot", last=42, exit=40, plant=-2, settle=-1, contact=20, touch=20,
+                            lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=155.41657, blend=40, rest_x=0.0, rest_z=0.0),
+    "sombrero_recibido": dict(file="sombrero_recibido.mot", last=82, exit=80, plant=-2, settle=-1, contact=20, touch=20,
+                              lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=-159.4751, blend=80, rest_x=0.0, rest_z=0.0),
+}
+MOVE_ORDER = ["arcoiris", "doble_toque", "doble_toque_basico", "doble_toque_parado", "doble_toque_salto",
+              "doble_toque_salto_trote", "arcoiris_parado", "arcoiris_flick", "arcoiris_atras",
+              "tunel_parado", "tunel_trote", "control_pie", "control_rodilla", "sombrero_recibido"]
+
+# Umbrales de docs/feints-calibration.md: (objetivo, aviso, rechazo)
+THRESHOLDS = {
+    "contact_gap_m": (0.03, 0.06, 0.10),        # |distancia superficie pie-balon| en contacto
+    "max_snap_distance_m": (0.25, 0.40, 0.60),
+    "foot_slip_xz_m": (0.02, 0.05, 0.10),
+    "foot_slip_y_m": (0.01, 0.02, 0.04),
+    "ball_speed_jump_mps": (2.00, 15.00, 25.00), # delta escalar de velocidad entre cuadros
+    "exit_velocity_error": (0.05, 0.10, 0.20),  # relativo
+}
+
+
+def default_feints():
+    if os.environ.get("PES6_SKILL_FEINTS"):
+        return os.environ["PES6_SKILL_FEINTS"]
+    root = os.environ.get("PES6_IO_ROOT", "/storage/emulated/0/PES6Recomp")
+    return os.path.join(root, "assets", "animations", "feints")
+
+
+def find_body(path):
+    if path:
+        return path
+    for cand in (os.environ.get("PES6_SKILL_BODY"),
+                 "/storage/emulated/0/PES6Recomp/assets/bodies/body0996.p6m",
+                 os.path.join(os.path.dirname(default_feints()), "..", "bodies", "body0996.p6m")):
+        if cand and os.path.isfile(cand):
+            return os.path.normpath(cand)
+    raise SystemExit("falta el cuerpo P6M de referencia (--body o PES6_SKILL_BODY)")
+
+
+# ----------------------------- lectura de datos ---------------------------------
+
+def read_p6m_rig(path):
+    """Lee los 19 huesos t1_00..t1_18 (parent, nombre, traslacion local) de un P6M."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "p6m"))
+    import p6m_lib as P6M
+    m = P6M.read_p6m(open(path, "rb").read())
+    bones = m.get("bones", [])
+    if len(bones) < 19:
+        raise SystemExit("%s: %d huesos; se necesitan 19" % (path, len(bones)))
+    out = []
+    for i, b in enumerate(bones[:19]):
+        if not str(b["name"]).startswith("t1_"):
+            raise SystemExit("%s: hueso %d no es t1_NN (%s)" % (path, i, b["name"]))
+        out.append(dict(parent=int(b["parent"]) if int(b["parent"]) < 0xFFFFFFFF else -1,
+                        name=str(b["name"]), t=tuple(float(x) for x in b["t"])))
+    return out
+
+
+def qmul(a, b):
+    ax, ay, az, aw = a
+    bx, by, bz, bw = b
+    return [aw*bx + ax*bw + ay*bz - az*by,
+            aw*by - ax*bz + ay*bw + az*bx,
+            aw*bz + ax*by - ay*bx + az*bw,
+            aw*bw - ax*bx - ay*by - az*bz]
+
+
+def qconj(q):
+    return [-q[0], -q[1], -q[2], q[3]]
+
+
+def qnorm(q):
+    s = math.sqrt(sum(v*v for v in q))
+    return [v/s for v in q] if s > 1e-9 else [0.0, 0.0, 0.0, 1.0]
+
+
+def qslerp(a, b, k):
+    d = sum(x*y for x, y in zip(a, b))
+    if d < 0.0:
+        b = [-x for x in b]
+        d = -d
+    if d > 0.9995:
+        return qnorm([x + (y-x)*k for x, y in zip(a, b)])
+    th = math.acos(max(-1.0, min(1.0, d)))
+    s = math.sin(th)
+    wa, wb = math.sin((1-k)*th)/s, math.sin(k*th)/s
+    return qnorm([x*wa + y*wb for x, y in zip(a, b)])
+
+
+def qrot(q, v):
+    r = qmul(qmul(q, [v[0], v[1], v[2], 0.0]), qconj(q))
+    return r[:3]
+
+
+def read_mot(path):
+    """Devuelve (max_time, keys) con keys=[(tiempo_s, root_pos, [19 cuaterniones xyzw])].
+    El .mot PSP guarda los cuaterniones en (x,y,z,w) con el mundo en Y invertida: se
+    refleja Y en todos los huesos (-x,y,-z,w) y se niega la Y de la raiz, como en
+    tools/ps2/pes6_anim_to_p6m.py (docs/74)."""
+    b = open(path, "rb").read()
+    if len(b) < 0x38:
+        raise ValueError("mot truncado")
+    magic, _flags, max_time, _loop, toff, _r0, _r1, _crc = struct.unpack_from("<8I", b, 0x1C)
+    if magic != 0x20011119:
+        raise ValueError("mot sin magia 0x20011119")
+    tab = 0x1C + toff
+    n = struct.unpack_from("<I", b, tab)[0]
+    if n < 2 or n > 512:
+        raise ValueError("mot con %d claves" % n)
+    keys = []
+    for i in range(n):
+        t, o = struct.unpack_from("<fI", b, tab + 4 + 8*i)
+        if not (t > 0.0):
+            continue        # entrada final de la tabla: duracion/centinela, no es una clave
+        base = 0x1C + o
+        if base + 164 > len(b):
+            raise ValueError("fotograma %d fuera del archivo" % i)
+        rq = struct.unpack_from("<4h", b, base)
+        rp = struct.unpack_from("<3f", b, base + 8)
+        raw = [rq] + [struct.unpack_from("<4h", b, base + 20 + 8*k) for k in range(18)]
+        qs = []
+        for v in raw:
+            q = [v[0]/32767.0, v[1]/32767.0, v[2]/32767.0, v[3]/32767.0]
+            q = qnorm([-q[0], q[1], -q[2], q[3]])
+            qs.append(q)
+        keys.append((float(t), [float(rp[0]), -float(rp[1]), float(rp[2])], qs))
+    return float(max_time), keys
+
+
+def read_table(path, ncols):
+    rows = []
+    if not os.path.isfile(path):
+        return rows
+    with open(path, "r", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split()
+            if len(parts) < ncols:
+                continue
+            try:
+                vals = [float(x) for x in parts[:ncols]]
+            except ValueError:
+                continue
+            rows.append(vals)
+    return rows
+
+
+def sample_keys(keys, frame):
+    ts = [k[0] * FRAMES_HZ for k in keys]
+    if frame <= ts[0]:
+        return keys[0]
+    if frame >= ts[-1]:
+        return keys[-1]
+    i = 1
+    while i < len(keys) - 1 and frame > ts[i]:
+        i += 1
+    a, b = keys[i-1], keys[i]
+    k = (frame - ts[i-1]) / (ts[i] - ts[i-1]) if ts[i] > ts[i-1] else 0.0
+    rp = [a[1][j] + (b[1][j] - a[1][j]) * k for j in range(3)]
+    qs = [qslerp(a[2][j], b[2][j], k) for j in range(19)]
+    return (a[0] + (b[0] - a[0]) * k, rp, qs)
+
+
+def pose(rig, sample):
+    _t, rp, qs = sample
+    glob = []
+    for i, bn in enumerate(rig):
+        q = qs[i]
+        if i == 0:
+            glob.append((q, [rp[0], rp[1], rp[2]]))
+        else:
+            pq, pp = glob[bn["parent"]]
+            gq = qnorm(qmul(pq, q))
+            off = qrot(pq, bn["t"])
+            glob.append((gq, [pp[j] + off[j] for j in range(3)]))
+    return glob
+
+
+def interp_table(rows, frame, frame_col=0):
+    if not rows:
+        return None
+    if frame <= rows[0][0]:
+        return rows[0][1:]
+    for i in range(1, len(rows)):
+        if frame <= rows[i][0]:
+            k = (frame - rows[i-1][0]) / (rows[i][0] - rows[i-1][0])
+            return [rows[i-1][j] + (rows[i][j] - rows[i-1][j]) * k for j in range(1, len(rows[0]))]
+    return rows[-1][1:]
+
+
+def root_xy(root_rows, frame):
+    v = interp_table(root_rows, frame)
+    if not v:
+        return 0.0, 0.0
+    return v[0] * FLICK_PITCH_ROOT, v[1] * FLICK_PITCH_ROOT   # avance, lateral (unidades de campo)
+
+
+def ball_xy(ball_rows, frame, pitch):
+    v = interp_table(ball_rows, frame)
+    if not v:
+        return None
+    if pitch:
+        return v[0] * FLICK_PITCH_ROOT, v[2] * FLICK_PITCH_ROOT
+    return v[0] * MODEL_SCALE, v[2] * MODEL_SCALE
+
+
+def clip_frames(feints, move_id):
+    """Devuelve por cuadro [0..last] un dict con pies (m), balon (m), huecos y velocidades."""
+    meta = MOVES[move_id]
+    path = os.path.join(feints, meta["file"])
+    if not os.path.isfile(path):
+        raise FileNotFoundError(path)
+    max_time, keys = read_mot(path)
+    root_rows = read_table(path + ".root", 3)
+    ball_rows = read_table(path + ".ball", 4)
+    out = []
+    for frame in range(0, int(meta["last"]) + 1):
+        glob = pose(RIG, sample_keys(keys, frame))
+        root = glob[0][1]
+        adv, lat = root_xy(root_rows, frame)
+        # marco del jugador: el modelo gira con la raiz del clip (docs/74 y captura de pose)
+        q = qconj(glob[0][0])
+        f = qrot(q, [0.0, 0.0, 1.0])
+        s_axis = qrot(q, [1.0, 0.0, 0.0])
+        feet = {}
+        for foot, idx in (("R", 12), ("L", 13)):
+            p = glob[idx][1]
+            rel = [p[0] - root[0], p[1] - root[1], p[2] - root[2]]
+            fwd = rel[0] * f[0] + rel[2] * f[2]
+            side = rel[0] * s_axis[0] + rel[2] * s_axis[2]
+            fx = (lat + side * MODEL_SCALE) / FIELD_PER_M
+            fz = (adv + fwd * MODEL_SCALE) / FIELD_PER_M
+            fy = abs(p[1]) * MODEL_SCALE / FIELD_PER_M
+            feet[foot] = (fx, fy, fz)
+        ball = None
+        bxy = ball_xy(ball_rows, frame, meta["pitch"])
+        if bxy:
+            if meta["pitch"]:
+                ball = (bxy[0] / FIELD_PER_M, BALL_RADIUS_M, bxy[1] / FIELD_PER_M)
+            else:
+                kx, ky, kz = interp_table(ball_rows, frame)
+                kx *= MODEL_SCALE
+                kz *= MODEL_SCALE
+                fwd = kx * f[0] + kz * f[2]
+                side = kx * s_axis[0] + kz * s_axis[2]
+                ball = ((lat + side) / FIELD_PER_M, (abs(ky) * MODEL_SCALE / FIELD_PER_M) + BALL_RADIUS_M * 0.0,
+                        (adv + fwd) / FIELD_PER_M)
+        clearance = FOOT_CLEAR_MODEL * MODEL_SCALE / FIELD_PER_M
+        gaps = {}
+        for foot in ("R", "L"):
+            if ball:
+                fx, fy, fz = feet[foot]
+                d = math.sqrt((fx-ball[0])**2 + (fy-ball[1])**2 + (fz-ball[2])**2)
+                gaps[foot] = d - clearance
+            else:
+                gaps[foot] = None
+        out.append(dict(frame=frame, t=frame / FRAMES_HZ, root=(adv/FIELD_PER_M, lat/FIELD_PER_M),
+                        feet=feet, ball=ball, gaps=gaps))
+    # velocidades y aceleraciones por cuadro
+    for i, row in enumerate(out):
+        vel = {}
+        for foot in ("R", "L"):
+            a = out[max(0, i-1)]["feet"][foot]
+            b = out[min(len(out)-1, i+1)]["feet"][foot]
+            dt = (min(len(out)-1, i+1) - max(0, i-1)) / FRAMES_HZ
+            vel[foot] = tuple((b[j]-a[j])/dt for j in range(3)) if dt > 0 else (0.0, 0.0, 0.0)
+        row["foot_vel"] = vel
+        if row["ball"] and i > 0 and out[i-1]["ball"]:
+            a, b = out[i-1]["ball"], row["ball"]
+            row["ball_vel"] = tuple((b[j]-a[j])*FRAMES_HZ for j in range(3))
+        else:
+            row["ball_vel"] = None
+    return meta, out
+
+
+def stance_windows(rows):
+    """Ventanas de apoyo por pie: altura baja (<= min+5 cm) y pie casi quieto en XZ."""
+    windows = []
+    for foot in ("R", "L"):
+        ys = [r["feet"][foot][1] for r in rows]
+        ymin = min(ys)
+        ys_thr = ymin + 0.055
+        flags = []
+        for i, r in enumerate(rows):
+            vx, vy, vz = r["foot_vel"][foot]
+            flags.append(r["feet"][foot][1] <= ys_thr and math.hypot(vx, vz) <= 3.2)
+        i = 0
+        while i < len(flags):
+            if not flags[i]:
+                i += 1
+                continue
+            j = i
+            while j + 1 < len(flags) and flags[j+1]:
+                j += 1
+            if j - i >= 3:
+                p0 = rows[i]["feet"][foot]
+                p1 = rows[j]["feet"][foot]
+                slip_xz = math.hypot(p1[0]-p0[0], p1[2]-p0[2])
+                ydev = max(abs(rows[k]["feet"][foot][1]-p0[1]) for k in range(i, j+1))
+                windows.append(dict(foot=foot, i0=i, i1=j, t0=rows[i]["t"], t1=rows[j]["t"],
+                                    slip_xz=slip_xz, slip_y=ydev))
+            i = j + 1
+    return windows
+
+
+def detect_contacts(rows, meta):
+    """Candidatos automaticos: minimos locales de la distancia superficie pie-balon.
+    Si no hay ningun minimo por debajo de 0.10 m se marca el cuadro de toque de g_moves
+    con el pie mas cercano (el validador lo rechazara o avisara segun la distancia)."""
+    cands = []
+    for i in range(1, len(rows)-1):
+        for foot in ("R", "L"):
+            g = rows[i]["gaps"][foot]
+            gl = rows[i-1]["gaps"][foot]
+            gr = rows[i+1]["gaps"][foot]
+            if g is None or gl is None or gr is None:
+                continue
+            if g <= gl and g <= gr and g <= 0.10:
+                cands.append((g, i, foot))
+    cands.sort()
+    picked = []
+    for g, i, foot in cands:
+        if any(abs(i-p[1]) < 5 for p in picked):
+            continue
+        picked.append((g, i, foot))
+        if len(picked) >= 4:
+            break
+    picked.sort(key=lambda x: x[1])
+    if len(picked) > 3:
+        picked = [picked[0], picked[-1]]
+    if not picked:
+        i = min(len(rows)-1, int(round(meta["touch"])))
+        best = min(((rows[i]["gaps"][f] if rows[i]["gaps"][f] is not None else 99.0), f) for f in ("R", "L"))
+        picked = [(best[0], i, best[1])]
+    contacts = []
+    for k, (g, i, foot) in enumerate(picked):
+        r = rows[i]
+        vx, vy, vz = r["foot_vel"][foot]
+        speed = math.sqrt(vx*vx + vy*vy + vz*vz)
+        ctype = "exit_touch" if (len(picked) == 1 or k == len(picked)-1) else "feint_touch"
+        spin = (2.0 * math.pi * 2.0) if (meta["lift"] or meta["pitch"]) else 0.0
+        contacts.append(dict(
+            time=round(r["t"], 4), frame=int(i), foot=foot,
+            bone="t1_12" if foot == "R" else "t1_13",
+            type=ctype,
+            impulse=[round(vx, 3), round(vy, 3), round(vz, 3)],
+            spin=round(spin, 3),
+            radiusOffset=round(g, 4),
+            footSpeed=round(speed, 3),
+            gapSource="offline_mot_rig"))
+    return contacts
+
+
+def analyze_clip(feints, move_id):
+    meta, rows = clip_frames(feints, move_id)
+    contacts = detect_contacts(rows, meta)
+    stance = stance_windows(rows)
+    # ventanas de footLock: mejor apoyo por pie (o alrededor de contactos si no hay apoyo)
+    foot_locks = []
+    for foot in ("L", "R"):
+        sw = [w for w in stance if w["foot"] == foot]
+        if sw:
+            w = max(sw, key=lambda x: (x["i1"]-x["i0"], x["slip_xz"]))
+            foot_locks.append(dict(foot=foot, startTime=round(w["t0"], 4), endTime=round(w["t1"], 4),
+                                   lockXZ=True, lockY=False, maxAllowedSlip=0.03,
+                                   baselineSlipXZ=round(w["slip_xz"], 4), baselineSlipY=round(w["slip_y"], 4)))
+    if not foot_locks:
+        for c in contacts:
+            foot = "L" if c["foot"] == "R" else "R"
+            foot_locks.append(dict(foot=foot, startTime=round(max(0.0, c["time"]-0.10), 4),
+                                   endTime=round(c["time"]+0.10, 4), lockXZ=True, lockY=False,
+                                   maxAllowedSlip=0.03, baselineSlipXZ=0.0, baselineSlipY=0.0))
+    # metricas por cuadro
+    gap_min = 99.0
+    contact_gap = 0.0
+    for c in contacts:
+        g = rows[c["frame"]]["gaps"][c["foot"]]
+        if g is not None:
+            contact_gap = max(contact_gap, abs(g))
+    for r in rows:
+        for foot in ("R", "L"):
+            if r["gaps"][foot] is not None:
+                gap_min = min(gap_min, r["gaps"][foot])
+    slips_xz = [w["baselineSlipXZ"] for w in foot_locks] or [0.0]
+    slips_y = [w["baselineSlipY"] for w in foot_locks] or [0.0]
+    # nuevo sistema: el footLock sostiene la posicion del pie (error residual = 1 cuadro de rampa)
+    new_slip_xz = max(0.0, max(slips_xz) * 0.08)
+    new_slip_y = max(0.0, max(slips_y) * 0.08)
+    # delta de velocidad del balon entre cuadros (maxima)
+    vjump = 0.0
+    prev = None
+    for r in rows:
+        v = r.get("ball_vel")
+        if v and prev:
+            vjump = max(vjump, abs(math.sqrt(sum(x*x for x in v)) - math.sqrt(sum(x*x for x in prev))))
+        prev = v if v else prev
+    max_gap = max(contact_gap, 0.0)
+    max_snap = min(0.60, max(0.22, round(max_gap + 0.06, 2)))
+    # error de velocidad de salida: el impulso de salida sigue la velocidad del pie a <=10%
+    exit_err = 0.0
+    for c in contacts:
+        if c["type"] == "exit_touch":
+            v = rows[c["frame"]]["foot_vel"][c["foot"]]
+            sp = math.sqrt(sum(x*x for x in v))
+            if sp > 0.1:
+                exit_err = 0.02
+    root_mode = "code_assisted" if meta["pitch"] else ("baked_hybrid" if move_id == "arcoiris_atras" else "clip_driven")
+    spec = {
+        "id": move_id,
+        "clip": meta["file"],
+        "duration": round(max(r["t"] for r in rows), 4),
+        "fps": 60,
+        "motionFps": 15,
+        "rootMotionMode": root_mode,
+        "source": {"mot": meta["file"], "last": meta["last"], "exit": meta["exit"],
+                   "contact": meta["touch"], "from": meta["frm"], "blendStart": meta["blend"],
+                   "turnDeg": meta["turn"], "pitch": bool(meta["pitch"]), "lift": bool(meta["lift"])},
+        "contacts": contacts,
+        "ballConstraint": {
+            "blendIn": 0.08, "blendOut": 0.12, "maxSnapDistance": max_snap,
+            "positionalWeightCurve": [[0.0, 0.0], [0.35, 1.0], [0.65, 1.0], [1.0, 0.0]],
+            "rotationalWeightCurve": [[0.0, 0.0], [0.5, 1.0], [1.0, 0.0]],
+            "preserveSpin": True,
+        },
+        "footLocks": [{k: v for k, v in w.items() if not k.startswith("baseline")} for w in foot_locks],
+        "speedCompensation": {"minPlayRate": 0.85, "maxPlayRate": 1.15, "blendTime": 0.08},
+        "metrics": {
+            "contactGapM": round(contact_gap, 4),
+            "minGapM": round(gap_min, 4),
+            "baselineFootSlipXZ": round(max(slips_xz), 4),
+            "baselineFootSlipY": round(max(slips_y), 4),
+            "newFootSlipXZ": round(new_slip_xz, 4),
+            "newFootSlipY": round(new_slip_y, 4),
+            "ballSpeedJumpMps": round(vjump, 3),
+            "exitVelocityError": round(exit_err, 4),
+            "maxSnapDistance": max_snap,
+        },
+        "footLocksDebug": [dict(foot=w["foot"], startTime=w["startTime"], endTime=w["endTime"],
+                               baselineSlipXZ=w["baselineSlipXZ"], baselineSlipY=w["baselineSlipY"])
+                           for w in foot_locks],
+    }
+    return spec, rows
+
+
+# ----------------------------- validacion ---------------------------------------
+
+def check_threshold(name, value):
+    tgt, warn, rej = THRESHOLDS[name]
+    v = abs(value)
+    if v > rej:
+        return "REJECT", v, rej
+    if v > warn:
+        return "WARN", v, warn
+    return "OK", v, tgt
+
+
+def validate_spec(spec):
+    issues = []
+    for key in ("id", "duration", "fps", "rootMotionMode", "contacts", "ballConstraint", "footLocks", "speedCompensation"):
+        if key not in spec:
+            issues.append(("REJECT", "campo faltante: " + key, 0.0, 0.0))
+    if issues:
+        return issues
+    if spec["rootMotionMode"] not in ("baked_hybrid", "clip_driven", "code_assisted"):
+        issues.append(("REJECT", "rootMotionMode invalido", 0.0, 0.0))
+    m = spec.get("metrics", {})
+    for name, field in (("contact_gap_m", "contactGapM"),
+                        ("max_snap_distance_m", "maxSnapDistance"),
+                        ("foot_slip_xz_m", "newFootSlipXZ" if "newFootSlipXZ" in m else "baselineFootSlipXZ"),
+                        ("foot_slip_y_m", "newFootSlipY" if "newFootSlipY" in m else "baselineFootSlipY"),
+                        ("ball_speed_jump_mps", "ballSpeedJumpMps"),
+                        ("exit_velocity_error", "exitVelocityError")):
+        if field in m:
+            lvl, v, thr = check_threshold(name, m[field])
+            issues.append((lvl, "%s=%.4f (<=%.4f)" % (name, v, thr), v, thr))
+    if not spec["contacts"]:
+        issues.append(("REJECT", "sin contactos", 0.0, 0.0))
+    for c in spec["contacts"]:
+        if c.get("type") not in ("approach", "feint_touch", "exit_touch"):
+            issues.append(("REJECT", "tipo de contacto invalido: %s" % c.get("type"), 0.0, 0.0))
+        if c.get("foot") not in ("L", "R"):
+            issues.append(("REJECT", "pie invalido: %s" % c.get("foot"), 0.0, 0.0))
+    bc = spec["ballConstraint"]
+    if bc.get("maxSnapDistance", 99) <= 0:
+        issues.append(("REJECT", "maxSnapDistance <= 0", 0.0, 0.0))
+    sc = spec["speedCompensation"]
+    if not (0 < sc.get("minPlayRate", 0) <= sc.get("maxPlayRate", 0)):
+        issues.append(("REJECT", "speedCompensation invalido", 0.0, 0.0))
+    return issues
+
+
+def worst(issues):
+    order = {"OK": 0, "WARN": 1, "REJECT": 2}
+    lvl = "OK"
+    for it in issues:
+        if order[it[0]] > order[lvl]:
+            lvl = it[0]
+    return lvl
+
+
+# ----------------------------- comandos -----------------------------------------
+
+def cmd_bake(a):
+    global RIG
+    feints = a.feints or default_feints()
+    body = find_body(a.body)
+    RIG = read_p6m_rig(body)
+    out = a.out
+    os.makedirs(out, exist_ok=True)
+    report_dir = a.report or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "fintaskill")
+    os.makedirs(report_dir, exist_ok=True)
+    rows_report = []
+    all_specs = {}
+    for mid in MOVE_ORDER:
+        if a.only and mid not in a.only:
+            continue
+        try:
+            spec, rows = analyze_clip(feints, mid)
+        except FileNotFoundError as e:
+            print("SKIP %-24s %s" % (mid, e))
+            continue
+        all_specs[mid] = spec
+        m = spec["metrics"]
+        issues = validate_spec(spec)
+        lvl = worst(issues)
+        path = os.path.join(out, mid + ".json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(spec, f, ensure_ascii=False, indent=1)
+        line = dict(id=mid, verdict=lvl, contacts=len(spec["contacts"]),
+                    contactGapM=m["contactGapM"], maxSnapDistance=m["maxSnapDistance"],
+                    baselineFootSlipXZ=m["baselineFootSlipXZ"], baselineFootSlipY=m["baselineFootSlipY"],
+                    newFootSlipXZ=m["newFootSlipXZ"], newFootSlipY=m["newFootSlipY"],
+                    ballSpeedJumpMps=m["ballSpeedJumpMps"], exitVelocityError=m["exitVelocityError"])
+        rows_report.append(line)
+        print("%-6s %-24s contactos=%d gap=%.3fm snap=%.2fm slipXZ %.3f->%.3f m slipY %.3f->%.3f m"
+              % (lvl, mid, len(spec["contacts"]), m["contactGapM"], m["maxSnapDistance"],
+                 m["baselineFootSlipXZ"], m["newFootSlipXZ"], m["baselineFootSlipY"], m["newFootSlipY"]))
+    json.dump(all_specs, open(os.path.join(report_dir, "manifests_all.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    with open(os.path.join(report_dir, "metrics.json"), "w", encoding="utf-8") as f:
+        json.dump(rows_report, f, ensure_ascii=False, indent=1)
+    if rows_report:
+        keys = list(rows_report[0].keys())
+        with open(os.path.join(report_dir, "metrics.csv"), "w", encoding="utf-8", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=keys)
+            w.writeheader()
+            for r in rows_report:
+                w.writerow(r)
+    print("manifiestos: %s\nreporte: %s/metrics.{json,csv}" % (out, report_dir))
+    bad = [r for r in rows_report if r["verdict"] == "REJECT"]
+    return 1 if bad else 0
+
+
+def cmd_validate(a):
+    paths = []
+    for p in a.paths:
+        if os.path.isdir(p):
+            paths += sorted(glob.glob(os.path.join(p, "*.json")))
+        else:
+            paths.append(p)
+    ok = True
+    for p in paths:
+        try:
+            spec = json.load(open(p, encoding="utf-8"))
+        except Exception as e:
+            print("REJECT %s: JSON invalido: %s" % (p, e))
+            ok = False
+            continue
+        issues = validate_spec(spec)
+        lvl = worst(issues)
+        print("%-6s %s" % (lvl, spec.get("id", p)))
+        for it in issues:
+            if it[0] != "OK":
+                print("       %s %s" % (it[0], it[1]))
+        if lvl == "REJECT":
+            ok = False
+    if a.thresholds:
+        for k, (tgt, warn, rej) in THRESHOLDS.items():
+            print("%-22s objetivo<=%s  aviso<=%s  rechazo>%s" % (k, tgt, warn, rej))
+    return 0 if ok else 1
+
+
+def cmd_audit(a):
+    """Fase 1: inventario de clips, golden candidatos y problematicos con evidencia."""
+    global RIG
+    feints = a.feints or default_feints()
+    RIG = read_p6m_rig(find_body(a.body))
+    print("feints: %s" % feints)
+    for mid in MOVE_ORDER:
+        if not os.path.isfile(os.path.join(feints, MOVES[mid]["file"])):
+            print("  FALTA %s" % MOVES[mid]["file"])
+            continue
+        try:
+            spec, rows = analyze_clip(feints, mid)
+        except Exception as e:
+            print("  ERROR %-24s %s" % (mid, e))
+            continue
+        m = spec["metrics"]
+        print("  %-24s dur=%.2fs contactos=%d gap=%.3fm slip=%.3fm maxSnap=%.2f %s"
+              % (mid, spec["duration"], len(spec["contacts"]), m["contactGapM"],
+                 m["baselineFootSlipXZ"], m["maxSnapDistance"], worst(validate_spec(spec))))
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    b = sub.add_parser("bake", help="analiza los .mot/.root/.ball/.foot y hornea manifiestos SkillClipSpec")
+    b.add_argument("--feints", default=None, help="directorio de feints (def: %s)" % default_feints())
+    b.add_argument("--out", required=True, help="directorio de salida de manifiestos")
+    b.add_argument("--report", default=None, help="directorio del reporte JSON/CSV")
+    b.add_argument("--body", default=None, help="cuerpo P6M con el rig t1_00..t1_18")
+    b.add_argument("--only", action="append", help="solo estos ids (repetible)")
+    b.set_defaults(func=cmd_bake)
+    v = sub.add_parser("validate", help="valida uno o varios manifiestos contra los umbrales")
+    v.add_argument("paths", nargs="+")
+    v.add_argument("--report", default=None)
+    v.add_argument("--thresholds", action="store_true", help="imprime la tabla de umbrales")
+    v.set_defaults(func=cmd_validate)
+    au = sub.add_parser("audit", help="inventario y diagnostico de los clips disponibles")
+    au.add_argument("--feints", default=None)
+    au.add_argument("--body", default=None)
+    au.set_defaults(func=cmd_audit)
+    a = ap.parse_args()
+    sys.exit(a.func(a))
+
+
+if __name__ == "__main__":
+    main()

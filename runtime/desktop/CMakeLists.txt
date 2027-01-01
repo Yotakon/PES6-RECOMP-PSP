@@ -89,6 +89,7 @@ add_executable(pes6
     ../common/widescreen.c
     ../common/tuning.c
     ../common/rules.c
+    ../common/skillclip.c
     ../common/referee.c
     ../common/flow.c
     ../common/faces.c

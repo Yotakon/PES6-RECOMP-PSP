@@ -1,0 +1,110 @@
+{
+ "id": "tunel_trote",
+ "clip": "tunel_trote.mot",
+ "duration": 1.0,
+ "fps": 60,
+ "motionFps": 15,
+ "rootMotionMode": "code_assisted",
+ "source": {
+  "mot": "tunel_trote.mot",
+  "last": 60,
+  "exit": 58,
+  "contact": 20,
+  "from": 0,
+  "blendStart": 58,
+  "turnDeg": -15.51748,
+  "pitch": true,
+  "lift": false
+ },
+ "contacts": [
+  {
+   "time": 0.3333,
+   "frame": 20,
+   "foot": "L",
+   "bone": "t1_13",
+   "type": "exit_touch",
+   "impulse": [
+    3.571,
+    -0.101,
+    3.567
+   ],
+   "spin": 12.566,
+   "radiusOffset": 0.4648,
+   "footSpeed": 5.049,
+   "gapSource": "offline_mot_rig"
+  }
+ ],
+ "ballConstraint": {
+  "blendIn": 0.08,
+  "blendOut": 0.12,
+  "maxSnapDistance": 0.52,
+  "positionalWeightCurve": [
+   [
+    0.0,
+    0.0
+   ],
+   [
+    0.35,
+    1.0
+   ],
+   [
+    0.65,
+    1.0
+   ],
+   [
+    1.0,
+    0.0
+   ]
+  ],
+  "rotationalWeightCurve": [
+   [
+    0.0,
+    0.0
+   ],
+   [
+    0.5,
+    1.0
+   ],
+   [
+    1.0,
+    0.0
+   ]
+  ],
+  "preserveSpin": true
+ },
+ "footLocks": [
+  {
+   "foot": "R",
+   "startTime": 0.2333,
+   "endTime": 0.4333,
+   "lockXZ": true,
+   "lockY": false,
+   "maxAllowedSlip": 0.03
+  }
+ ],
+ "speedCompensation": {
+  "minPlayRate": 0.85,
+  "maxPlayRate": 1.15,
+  "blendTime": 0.08
+ },
+ "metrics": {
+  "contactGapM": 0.4648,
+  "minGapM": 0.3245,
+  "baselineFootSlipXZ": 0.0,
+  "baselineFootSlipY": 0.0,
+  "newFootSlipXZ": 0.0,
+  "newFootSlipY": 0.0,
+  "ballSpeedJumpMps": 0.0,
+  "exitVelocityError": 0.02,
+  "maxSnapDistance": 0.52
+ },
+ "footLocksDebug": [
+  {
+   "foot": "R",
+   "startTime": 0.2333,
+   "endTime": 0.4333,
+   "baselineSlipXZ": 0.0,
+   "baselineSlipY": 0.0
+  }
+ ]
+}

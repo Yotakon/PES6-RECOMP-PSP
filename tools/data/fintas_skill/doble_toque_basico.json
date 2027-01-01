@@ -1,0 +1,141 @@
+{
+ "id": "doble_toque_basico",
+ "clip": "doble_toque_basico.mot",
+ "duration": 1.2,
+ "fps": 60,
+ "motionFps": 15,
+ "rootMotionMode": "code_assisted",
+ "source": {
+  "mot": "doble_toque_basico.mot",
+  "last": 72,
+  "exit": 70,
+  "contact": 42,
+  "from": 0,
+  "blendStart": 72,
+  "turnDeg": -1.44086,
+  "pitch": true,
+  "lift": false
+ },
+ "contacts": [
+  {
+   "time": 0.6167,
+   "frame": 37,
+   "foot": "L",
+   "bone": "t1_13",
+   "type": "feint_touch",
+   "impulse": [
+    -1.984,
+    -1.154,
+    4.022
+   ],
+   "spin": 12.566,
+   "radiusOffset": 0.0701,
+   "footSpeed": 4.631,
+   "gapSource": "offline_mot_rig"
+  },
+  {
+   "time": 0.95,
+   "frame": 57,
+   "foot": "R",
+   "bone": "t1_12",
+   "type": "exit_touch",
+   "impulse": [
+    -0.317,
+    -1.278,
+    6.724
+   ],
+   "spin": 12.566,
+   "radiusOffset": -0.0436,
+   "footSpeed": 6.852,
+   "gapSource": "offline_mot_rig"
+  }
+ ],
+ "ballConstraint": {
+  "blendIn": 0.08,
+  "blendOut": 0.12,
+  "maxSnapDistance": 0.22,
+  "positionalWeightCurve": [
+   [
+    0.0,
+    0.0
+   ],
+   [
+    0.35,
+    1.0
+   ],
+   [
+    0.65,
+    1.0
+   ],
+   [
+    1.0,
+    0.0
+   ]
+  ],
+  "rotationalWeightCurve": [
+   [
+    0.0,
+    0.0
+   ],
+   [
+    0.5,
+    1.0
+   ],
+   [
+    1.0,
+    0.0
+   ]
+  ],
+  "preserveSpin": true
+ },
+ "footLocks": [
+  {
+   "foot": "L",
+   "startTime": 0.0,
+   "endTime": 0.4,
+   "lockXZ": true,
+   "lockY": false,
+   "maxAllowedSlip": 0.03
+  },
+  {
+   "foot": "R",
+   "startTime": 0.6167,
+   "endTime": 0.8167,
+   "lockXZ": true,
+   "lockY": false,
+   "maxAllowedSlip": 0.03
+  }
+ ],
+ "speedCompensation": {
+  "minPlayRate": 0.85,
+  "maxPlayRate": 1.15,
+  "blendTime": 0.08
+ },
+ "metrics": {
+  "contactGapM": 0.0701,
+  "minGapM": -0.0436,
+  "baselineFootSlipXZ": 0.7961,
+  "baselineFootSlipY": 0.0336,
+  "newFootSlipXZ": 0.0637,
+  "newFootSlipY": 0.0027,
+  "ballSpeedJumpMps": 4.267,
+  "exitVelocityError": 0.02,
+  "maxSnapDistance": 0.22
+ },
+ "footLocksDebug": [
+  {
+   "foot": "L",
+   "startTime": 0.0,
+   "endTime": 0.4,
+   "baselineSlipXZ": 0.7961,
+   "baselineSlipY": 0.0172
+  },
+  {
+   "foot": "R",
+   "startTime": 0.6167,
+   "endTime": 0.8167,
+   "baselineSlipXZ": 0.4173,
+   "baselineSlipY": 0.0336
+  }
+ ]
+}

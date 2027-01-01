@@ -1,0 +1,126 @@
+{
+ "id": "doble_toque_salto_trote",
+ "clip": "doble_toque_salto_trote.mot",
+ "duration": 1.1333,
+ "fps": 60,
+ "motionFps": 15,
+ "rootMotionMode": "code_assisted",
+ "source": {
+  "mot": "doble_toque_salto_trote.mot",
+  "last": 68,
+  "exit": 66,
+  "contact": 40,
+  "from": 0,
+  "blendStart": 66,
+  "turnDeg": 0.0,
+  "pitch": true,
+  "lift": false
+ },
+ "contacts": [
+  {
+   "time": 0.7,
+   "frame": 42,
+   "foot": "L",
+   "bone": "t1_13",
+   "type": "feint_touch",
+   "impulse": [
+    -0.038,
+    -0.646,
+    5.596
+   ],
+   "spin": 12.566,
+   "radiusOffset": 0.098,
+   "footSpeed": 5.633,
+   "gapSource": "offline_mot_rig"
+  },
+  {
+   "time": 0.8167,
+   "frame": 49,
+   "foot": "R",
+   "bone": "t1_12",
+   "type": "exit_touch",
+   "impulse": [
+    -0.287,
+    0.178,
+    6.416
+   ],
+   "spin": 12.566,
+   "radiusOffset": -0.0244,
+   "footSpeed": 6.425,
+   "gapSource": "offline_mot_rig"
+  }
+ ],
+ "ballConstraint": {
+  "blendIn": 0.08,
+  "blendOut": 0.12,
+  "maxSnapDistance": 0.22,
+  "positionalWeightCurve": [
+   [
+    0.0,
+    0.0
+   ],
+   [
+    0.35,
+    1.0
+   ],
+   [
+    0.65,
+    1.0
+   ],
+   [
+    1.0,
+    0.0
+   ]
+  ],
+  "rotationalWeightCurve": [
+   [
+    0.0,
+    0.0
+   ],
+   [
+    0.5,
+    1.0
+   ],
+   [
+    1.0,
+    0.0
+   ]
+  ],
+  "preserveSpin": true
+ },
+ "footLocks": [
+  {
+   "foot": "R",
+   "startTime": 0.6833,
+   "endTime": 0.7333,
+   "lockXZ": true,
+   "lockY": false,
+   "maxAllowedSlip": 0.03
+  }
+ ],
+ "speedCompensation": {
+  "minPlayRate": 0.85,
+  "maxPlayRate": 1.15,
+  "blendTime": 0.08
+ },
+ "metrics": {
+  "contactGapM": 0.098,
+  "minGapM": -0.0244,
+  "baselineFootSlipXZ": 0.1194,
+  "baselineFootSlipY": 0.029,
+  "newFootSlipXZ": 0.0096,
+  "newFootSlipY": 0.0023,
+  "ballSpeedJumpMps": 5.334,
+  "exitVelocityError": 0.02,
+  "maxSnapDistance": 0.22
+ },
+ "footLocksDebug": [
+  {
+   "foot": "R",
+   "startTime": 0.6833,
+   "endTime": 0.7333,
+   "baselineSlipXZ": 0.1194,
+   "baselineSlipY": 0.029
+  }
+ ]
+}

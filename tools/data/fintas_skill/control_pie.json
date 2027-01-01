@@ -1,0 +1,125 @@
+{
+ "id": "control_pie",
+ "clip": "control_pie.mot",
+ "duration": 0.5667,
+ "fps": 60,
+ "motionFps": 15,
+ "rootMotionMode": "code_assisted",
+ "source": {
+  "mot": "control_pie.mot",
+  "last": 34,
+  "exit": 32,
+  "contact": 20,
+  "from": 0,
+  "blendStart": 32,
+  "turnDeg": 92.43438,
+  "pitch": true,
+  "lift": false
+ },
+ "contacts": [
+  {
+   "time": 0.3333,
+   "frame": 20,
+   "foot": "L",
+   "bone": "t1_13",
+   "type": "exit_touch",
+   "impulse": [
+    -0.698,
+    -0.094,
+    0.026
+   ],
+   "spin": 12.566,
+   "radiusOffset": 0.423,
+   "footSpeed": 0.705,
+   "gapSource": "offline_mot_rig"
+  }
+ ],
+ "ballConstraint": {
+  "blendIn": 0.08,
+  "blendOut": 0.12,
+  "maxSnapDistance": 0.48,
+  "positionalWeightCurve": [
+   [
+    0.0,
+    0.0
+   ],
+   [
+    0.35,
+    1.0
+   ],
+   [
+    0.65,
+    1.0
+   ],
+   [
+    1.0,
+    0.0
+   ]
+  ],
+  "rotationalWeightCurve": [
+   [
+    0.0,
+    0.0
+   ],
+   [
+    0.5,
+    1.0
+   ],
+   [
+    1.0,
+    0.0
+   ]
+  ],
+  "preserveSpin": true
+ },
+ "footLocks": [
+  {
+   "foot": "L",
+   "startTime": 0.2167,
+   "endTime": 0.45,
+   "lockXZ": true,
+   "lockY": false,
+   "maxAllowedSlip": 0.03
+  },
+  {
+   "foot": "R",
+   "startTime": 0.3833,
+   "endTime": 0.5667,
+   "lockXZ": true,
+   "lockY": false,
+   "maxAllowedSlip": 0.03
+  }
+ ],
+ "speedCompensation": {
+  "minPlayRate": 0.85,
+  "maxPlayRate": 1.15,
+  "blendTime": 0.08
+ },
+ "metrics": {
+  "contactGapM": 0.423,
+  "minGapM": 0.4098,
+  "baselineFootSlipXZ": 0.2076,
+  "baselineFootSlipY": 0.0503,
+  "newFootSlipXZ": 0.0166,
+  "newFootSlipY": 0.004,
+  "ballSpeedJumpMps": 0.0,
+  "exitVelocityError": 0.02,
+  "maxSnapDistance": 0.48
+ },
+ "footLocksDebug": [
+  {
+   "foot": "L",
+   "startTime": 0.2167,
+   "endTime": 0.45,
+   "baselineSlipXZ": 0.2076,
+   "baselineSlipY": 0.0503
+  },
+  {
+   "foot": "R",
+   "startTime": 0.3833,
+   "endTime": 0.5667,
+   "baselineSlipXZ": 0.2052,
+   "baselineSlipY": 0.0361
+  }
+ ]
+}

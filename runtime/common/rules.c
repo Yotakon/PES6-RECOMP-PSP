@@ -12,6 +12,7 @@
 #include "referee.h"
 #include "weather.h"
 #include "settings.h"
+#include "skillclip.h"
 
 #include <psprecomp/cpu.h>
 #include <psprecomp/dispatch.h>
@@ -1002,11 +1003,51 @@ static struct {
     int by;                            /* a reception: the passer, its last toucher up to the hit */
     int feet_ok; float foot_x[2], foot_z[2], foot_vx[2], foot_vz[2];   /* ankles and their speed last step */
 } g_flick;
+/* SkillClipSpec activo (opcional): se carga si existe assets/animations/feints/skillclips/<id>.json */
+static skillclip_spec g_skill;
+static int g_skill_ok;
+static float g_skill_frame;
+static int g_skill_debug;
+static int g_skill_anchor_ok;
+static float g_skill_anchor_x, g_skill_anchor_z;
+static float g_skill_tx, g_skill_tz;
+static const char *const k_skill_ids[14] = {
+    "arcoiris", "doble_toque", "doble_toque_basico", "doble_toque_parado", "doble_toque_salto",
+    "doble_toque_salto_trote", "arcoiris_parado", "arcoiris_flick", "arcoiris_atras",
+    "tunel_parado", "tunel_trote", "control_pie", "control_rodilla", "sombrero_recibido"
+};
 /* Each move's tables beside its .mot: ".root" the clip's root on the pitch (motion frame, forward, side, model units);
  * ".ball" the clip's ball on the contact keys (frame side up forward, up negative), in the motion's model space or, for the
  * double touches, on the pitch (anim_infos hit_data ball_pos);
  * ".foot" (optional) the support foot's ankle before the grip (frame, side, forward from the root). Frames in 1/60 s. */
 #define FLICK_FOOT_CLEAR 69.0f       /* ball radius + half a boot, model units */
+
+static void skill_end(void) {
+    g_skill_ok = 0;
+    g_skill_anchor_ok = 0;
+    skillclip_debug_clear();
+}
+
+static void skill_begin(int move) {
+    skill_end();
+    const char *dis = getenv("PES6_SKILL");
+    if (dis && *dis && *dis == '0') return;
+    const char *dbg = getenv("PES6_SKILL_DEBUG");
+    g_skill_debug = dbg && *dbg && *dbg != '0';
+    char path[1024];
+    const char *dir = getenv("PES6_SKILLCLIPS");
+    if (dir && *dir) snprintf(path, sizeof path, "%s/%s.json", dir, k_skill_ids[move]);
+    else {
+        const char *root = psp_io_root();
+        snprintf(path, sizeof path, "%s/assets/animations/feints/skillclips/%s.json",
+                 root && *root ? root : ".", k_skill_ids[move]);
+    }
+    if (skillclip_load(&g_skill, path) == 0) {
+        g_skill_ok = 1;
+        if (g_skill_debug) fprintf(stderr, "[skill] %s cargado: %d contactos, snap %.2f m\n",
+                                   g_skill.id, g_skill.n_contacts, g_skill.ball.max_snap_distance);
+    }
+}
 
 static int flick_motion_load(flick_move *m) {
     if (!m->state) {
@@ -1071,7 +1112,10 @@ static float flick_ritmo(const pes6_sheet *sheet) {
     return 0.99375f + 0.75f * flick_height_rate(sheet) * 0.175f + 0.1f * a * a;
 }
 /* Motion frames one simulation step moves his move by. */
-static float flick_rate(void) { return 2.0f * pes6_step_30() * g_flick.ritmo; }
+static float flick_rate(void) {
+    const float ritmo = g_skill_ok ? skillclip_clamp_play_rate(&g_skill, g_flick.ritmo) : g_flick.ritmo;
+    return 2.0f * pes6_step_30() * ritmo;
+}
 
 /* Forward and side of the clip's root at a motion frame, field units. */
 static void flick_clip_root(float frame, float *adv, float *lat) {
@@ -1137,7 +1181,7 @@ static void flick_table_set(void) {
         psp_write32(tab + 12248u + 4u * id, ours_now ? g_moves[i].last : 0u);
     }
 }
-static void flick_restore(void) { g_flick.on = 0; }
+static void flick_restore(void) { g_flick.on = 0; skill_end(); }
 
 /* Turns a clip's root (quaternion and place, the first 20 bytes of each 164-byte key) about the vertical by `deg`,
  * keeping the bytes it had. */
@@ -1350,6 +1394,8 @@ static void flick_brake(float frame) {
 static void flick_start(int who, int mirror, int move) {
     if (g_flick.on || !flick_motion_load(&g_moves[move])) return;
     g_move = &g_moves[move];
+    skill_begin(move);
+    g_skill_frame = g_move->from;
     const uint32_t ch = PES6_PLAYERS + (uint32_t)who * PES6_PLAYER_SIZE;
     const uint32_t an = psp_read32(ch + 4u);
     flick_table_set();
@@ -1496,6 +1542,14 @@ static float g_left[2], g_rolled[2];                  /* where the ball was left
 static void flick_roll(uint32_t ball, float tx, float tz, int steps) {
     const float dt = psp_read_f32(psp_read32(PES6_MOTION_TABLE));
     const float x = psp_read_f32(ball + 0x10u), z = psp_read_f32(ball + 0x18u);
+    if (g_skill_ok) {
+        int steered = 0;
+        const float w = skillclip_limit_target(&g_skill, g_skill_frame / 60.0f, x, z, &tx, &tz, &steered);
+        g_skill_tx = tx; g_skill_tz = tz;
+        if (steered && g_skill_debug)
+            fprintf(stderr, "[skill] steering correctivo (peso %.2f, snap max %.2f m)\n",
+                    w, g_skill.ball.max_snap_distance);
+    } else { g_skill_tx = tx; g_skill_tz = tz; }
     const float dx = tx - x, dz = tz - z, dist = sqrtf(dx * dx + dz * dz);
     if (!(dt > 0.0f)) return;
     if (steps < 2) steps = 2;
@@ -2121,6 +2175,7 @@ static void feint_state_hook(void) {
     if (!flick_owns(ch)) { psp_orig_feint_state(); return; }
     const uint32_t an = psp_read32(ch + 4u);
     const float frame = psp_read_f32(an + 0x38u);
+    g_skill_frame = frame;
     const float x_in = psp_read_f32(ch + 0xE0u), z_in = psp_read_f32(ch + 0xE8u);
     if (frame > 18.0f) psp_write_f32(an + 0x38u, 18.0f);
     /* With R1 held the handler pushes the ball ahead and leaves the move (state 0x0E, motion 0x327), which cut the
@@ -2135,7 +2190,7 @@ static void feint_state_hook(void) {
     psp_orig_feint_state();
     if (receiving && psp_read8(PES6_LAST_TOUCH) == (uint8_t)g_flick.who) psp_write8(PES6_LAST_TOUCH, toucher);
     psp_write32(ch + 0xB0u, cmd);
-    psp_write_f32(an + 0x28u, g_flick.ritmo);                /* the game moves the motion by this a step at 60 Hz */
+    psp_write_f32(an + 0x28u, g_skill_ok ? skillclip_clamp_play_rate(&g_skill, g_flick.ritmo) : g_flick.ritmo); /* SkillClipSpec: playRate acotado */
     if (!flick_owns(ch) || psp_read8(ch + PES6_PLAYER_STATE) != FLICK_STATE) return;
     psp_write_f32(an + 0x38u, frame);
     if (g_move->roots > 1) {                                 /* the clip's own steps, not the run he had */
@@ -2150,9 +2205,40 @@ static void feint_state_hook(void) {
             const float u = fminf(1.0f, fmaxf(0.0f, (frame - g_move->from) / (g_move->ball[0].t - g_move->from))), k = u * u * (3.0f - 2.0f * u);
             g_flick.tx += g_flick.wx * k; g_flick.tz += g_flick.wz * k;
         }
+        if (g_skill_ok) {
+            float ms = 0.0f;
+            const float lw = fmaxf(skillclip_footlock_weight(&g_skill, frame / 60.0f, SKILL_FOOT_L, &ms),
+                                   skillclip_footlock_weight(&g_skill, frame / 60.0f, SKILL_FOOT_R, &ms));
+            if (lw > 0.0f) {
+                if (!g_skill_anchor_ok) {
+                    g_skill_anchor_x = g_flick.tx; g_skill_anchor_z = g_flick.tz; g_skill_anchor_ok = 1;
+                }
+                g_flick.tx += (g_skill_anchor_x - g_flick.tx) * lw;
+                g_flick.tz += (g_skill_anchor_z - g_flick.tz) * lw;
+            } else if (!g_skill_anchor_ok) {
+                g_skill_anchor_x = g_flick.tx; g_skill_anchor_z = g_flick.tz;
+            }
+            if (lw <= 0.0f) g_skill_anchor_ok = 0;
+        }
         g_flick.px = g_flick.tx - g_flick.gx; g_flick.pz = g_flick.tz - g_flick.gz;
         psp_write_f32(ch + 0xE0u, g_flick.px);
         psp_write_f32(ch + 0xE8u, g_flick.pz);
+    }
+    if (g_skill_ok && g_skill_debug) {
+        const uint32_t b = psp_read32(PES6_BALL_PTR);
+        if (b) {
+            float ms = 0.0f;
+            const float lw = fmaxf(skillclip_footlock_weight(&g_skill, frame / 60.0f, SKILL_FOOT_L, &ms),
+                                   skillclip_footlock_weight(&g_skill, frame / 60.0f, SKILL_FOOT_R, &ms));
+            float ix = 0.0f, iz = 0.0f, spin = 0.0f;
+            float imp[3] = {0, 0, 0};
+            skillclip_release(&g_skill, frame / 60.0f, 1.0f, imp, &spin);
+            ix = g_flick.fx * imp[2] + g_flick.sx * imp[0];
+            iz = g_flick.fz * imp[2] + g_flick.sz * imp[0];
+            skillclip_debug_set(psp_read_f32(b + 0x10u), psp_read_f32(b + 0x18u),
+                                g_skill_tx, g_skill_tz, ix, iz, g_flick.tx, g_flick.tz,
+                                lw > 0.0f ? 1 : -1);
+        }
     }
     if (psp_read32(PES6_BALL_PTR)) {
         const uint32_t b = psp_read32(PES6_BALL_PTR);

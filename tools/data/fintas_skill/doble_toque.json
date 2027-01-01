@@ -1,0 +1,141 @@
+{
+ "id": "doble_toque",
+ "clip": "doble_toque.mot",
+ "duration": 1.0667,
+ "fps": 60,
+ "motionFps": 15,
+ "rootMotionMode": "code_assisted",
+ "source": {
+  "mot": "doble_toque.mot",
+  "last": 64,
+  "exit": 62,
+  "contact": 34,
+  "from": 10,
+  "blendStart": 64,
+  "turnDeg": 0.0,
+  "pitch": true,
+  "lift": false
+ },
+ "contacts": [
+  {
+   "time": 0.5,
+   "frame": 30,
+   "foot": "L",
+   "bone": "t1_13",
+   "type": "feint_touch",
+   "impulse": [
+    -2.263,
+    -0.106,
+    4.939
+   ],
+   "spin": 12.566,
+   "radiusOffset": -0.0546,
+   "footSpeed": 5.433,
+   "gapSource": "offline_mot_rig"
+  },
+  {
+   "time": 0.6667,
+   "frame": 40,
+   "foot": "R",
+   "bone": "t1_12",
+   "type": "exit_touch",
+   "impulse": [
+    2.419,
+    0.719,
+    4.013
+   ],
+   "spin": 12.566,
+   "radiusOffset": -0.0891,
+   "footSpeed": 4.74,
+   "gapSource": "offline_mot_rig"
+  }
+ ],
+ "ballConstraint": {
+  "blendIn": 0.08,
+  "blendOut": 0.12,
+  "maxSnapDistance": 0.22,
+  "positionalWeightCurve": [
+   [
+    0.0,
+    0.0
+   ],
+   [
+    0.35,
+    1.0
+   ],
+   [
+    0.65,
+    1.0
+   ],
+   [
+    1.0,
+    0.0
+   ]
+  ],
+  "rotationalWeightCurve": [
+   [
+    0.0,
+    0.0
+   ],
+   [
+    0.5,
+    1.0
+   ],
+   [
+    1.0,
+    0.0
+   ]
+  ],
+  "preserveSpin": true
+ },
+ "footLocks": [
+  {
+   "foot": "R",
+   "startTime": 0.4,
+   "endTime": 0.6,
+   "lockXZ": true,
+   "lockY": false,
+   "maxAllowedSlip": 0.03
+  },
+  {
+   "foot": "L",
+   "startTime": 0.5667,
+   "endTime": 0.7667,
+   "lockXZ": true,
+   "lockY": false,
+   "maxAllowedSlip": 0.03
+  }
+ ],
+ "speedCompensation": {
+  "minPlayRate": 0.85,
+  "maxPlayRate": 1.15,
+  "blendTime": 0.08
+ },
+ "metrics": {
+  "contactGapM": 0.0891,
+  "minGapM": -0.0891,
+  "baselineFootSlipXZ": 0.0,
+  "baselineFootSlipY": 0.0,
+  "newFootSlipXZ": 0.0,
+  "newFootSlipY": 0.0,
+  "ballSpeedJumpMps": 13.648,
+  "exitVelocityError": 0.02,
+  "maxSnapDistance": 0.22
+ },
+ "footLocksDebug": [
+  {
+   "foot": "R",
+   "startTime": 0.4,
+   "endTime": 0.6,
+   "baselineSlipXZ": 0.0,
+   "baselineSlipY": 0.0
+  },
+  {
+   "foot": "L",
+   "startTime": 0.5667,
+   "endTime": 0.7667,
+   "baselineSlipXZ": 0.0,
+   "baselineSlipY": 0.0
+  }
+ ]
+}

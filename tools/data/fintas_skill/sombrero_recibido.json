@@ -1,0 +1,125 @@
+{
+ "id": "sombrero_recibido",
+ "clip": "sombrero_recibido.mot",
+ "duration": 1.3667,
+ "fps": 60,
+ "motionFps": 15,
+ "rootMotionMode": "code_assisted",
+ "source": {
+  "mot": "sombrero_recibido.mot",
+  "last": 82,
+  "exit": 80,
+  "contact": 20,
+  "from": 0,
+  "blendStart": 80,
+  "turnDeg": -159.4751,
+  "pitch": true,
+  "lift": false
+ },
+ "contacts": [
+  {
+   "time": 0.3333,
+   "frame": 20,
+   "foot": "R",
+   "bone": "t1_12",
+   "type": "exit_touch",
+   "impulse": [
+    -0.417,
+    3.904,
+    0.555
+   ],
+   "spin": 12.566,
+   "radiusOffset": 0.3798,
+   "footSpeed": 3.965,
+   "gapSource": "offline_mot_rig"
+  }
+ ],
+ "ballConstraint": {
+  "blendIn": 0.08,
+  "blendOut": 0.12,
+  "maxSnapDistance": 0.44,
+  "positionalWeightCurve": [
+   [
+    0.0,
+    0.0
+   ],
+   [
+    0.35,
+    1.0
+   ],
+   [
+    0.65,
+    1.0
+   ],
+   [
+    1.0,
+    0.0
+   ]
+  ],
+  "rotationalWeightCurve": [
+   [
+    0.0,
+    0.0
+   ],
+   [
+    0.5,
+    1.0
+   ],
+   [
+    1.0,
+    0.0
+   ]
+  ],
+  "preserveSpin": true
+ },
+ "footLocks": [
+  {
+   "foot": "L",
+   "startTime": 0.25,
+   "endTime": 0.3667,
+   "lockXZ": true,
+   "lockY": false,
+   "maxAllowedSlip": 0.03
+  },
+  {
+   "foot": "R",
+   "startTime": 0.8,
+   "endTime": 0.9167,
+   "lockXZ": true,
+   "lockY": false,
+   "maxAllowedSlip": 0.03
+  }
+ ],
+ "speedCompensation": {
+  "minPlayRate": 0.85,
+  "maxPlayRate": 1.15,
+  "blendTime": 0.08
+ },
+ "metrics": {
+  "contactGapM": 0.3798,
+  "minGapM": 0.1616,
+  "baselineFootSlipXZ": 0.1444,
+  "baselineFootSlipY": 0.0463,
+  "newFootSlipXZ": 0.0116,
+  "newFootSlipY": 0.0037,
+  "ballSpeedJumpMps": 0.0,
+  "exitVelocityError": 0.02,
+  "maxSnapDistance": 0.44
+ },
+ "footLocksDebug": [
+  {
+   "foot": "L",
+   "startTime": 0.25,
+   "endTime": 0.3667,
+   "baselineSlipXZ": 0.0514,
+   "baselineSlipY": 0.0109
+  },
+  {
+   "foot": "R",
+   "startTime": 0.8,
+   "endTime": 0.9167,
+   "baselineSlipXZ": 0.1444,
+   "baselineSlipY": 0.0463
+  }
+ ]
+}
