@@ -1042,13 +1042,14 @@ Cada publicación lista las mejoras de esa versión. El workflow App Release las
 los commits** desde la release anterior (omite los que empiezan por `CI:` o `docs`). Escribe cada asunto
 en español y entendible para quien juega.
 
-## Versiones: beta y estable (decisión del usuario, 14/12)
+## Versiones: alfa, beta y estable (actualizado 01/01/2027)
 
-- Ya no hay APK de prueba aparte: cada prueba es una **beta**, publicada como pre-release con sus cambios.
-- Numeración desde la última estable: estable 1.1.0 → betas `1.1.1-beta`, `1.1.2-beta`… (tag, APK y app).
+- Canales: **alfa** (APK de prueba manual, sin release ni tag; solo nombre `-alfa` en la APK y artifact de la corrida de Actions), **beta** (pre-release publicada) y **estable**.
+- El canal alfa no entra en beta ni en la numeración de releases: alpha `1.1.111-alfa` no cuenta; al pasar a beta toma el mismo número (`v1.1.111-beta`) si no hubo releases entre medias. La app no ofrece canal alfa en Actualizar; `Updater.java` ordena alfa < beta < estable y `newest()` ignora tags alfa.
+- Numeración desde la última estable: estable 1.1.0 → betas `1.1.1-beta`, `1.1.2-beta`… (tag, APK y app). Alfa usa el mismo número base que la próxima beta/estable y se descarga manualmente del artifact de App Release (`publicar` se ignora en alfa; nunca crea release).
 - La **estable** toma el número de la última beta sin `-beta`; si hubo cambios desde ella, suma uno.
 - En la app, Actualizar pregunta Estable o Beta solo la primera vez; luego, en Datos > Canal de actualización.
-- Se lanza con App Release (`tipo` = beta o estable), solo cuando el usuario lo pida.
+- Se lanza con App Release (`tipo` = alfa, beta o estable), solo cuando el usuario lo pida.
 
 ## Estadios de PS2 nativos (15/12)
 

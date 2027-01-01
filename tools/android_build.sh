@@ -24,7 +24,8 @@
 #                                     player picks his ISO in the menu and the app decrypts its
 #                                     EBOOT (docs/35). Carries pspdecrypt: GPL-3.
 #   VERSION=1.0 tools/android_build.sh iso release
-#                                     the APK published on GitHub Releases (docs/35 §Publicar):
+#                                     the APK published on GitHub Releases (docs/35 §Publicar);
+#                                     VERSION=1.2.3-alfa builds a manual test APK (no release tag):
 #                                     signed with the release key, not the debug one, so updates
 #                                     install over it -- $PES6_KEYSTORE (default
 #                                     ~/.android/pes6-release.jks, password in <keystore>.pass),
@@ -36,8 +37,9 @@ BUNDLE=0; INSTALL=0; MODS=0; ISO=0; RELEASE=0
 for a in "$@"; do case "$a" in bundle) BUNDLE=1; MODS=1;; mods) MODS=1;; iso) ISO=1; MODS=1;; install) INSTALL=1;; release) RELEASE=1;; esac; done
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Version: VERSION env, else the VERSION file (1.0.0; 1.0.1 for small changes, 1.2.0 for big ones, 2.0.0 for huge ones).
+# Optional channel suffix: -beta or -alfa (alias -alpha); versionCode always uses the numeric base.
 VERSION="${VERSION:-$(tr -d ' \n' < "$ROOT/VERSION")}"
-[[ "$VERSION" =~ ^([0-9]+)\.([0-9]+)(\.([0-9]+))?(-beta)?$ ]] || { echo "VERSION=<major>.<minor>[.<patch>][-beta]"; exit 1; }
+[[ "$VERSION" =~ ^([0-9]+)\.([0-9]+)(\.([0-9]+))?(-(beta|alfa|alpha))?$ ]] || { echo "VERSION=<major>.<minor>[.<patch>][-beta|-alfa]"; exit 1; }
 VERSION_CODE=$(( BASH_REMATCH[1] * 10000 + BASH_REMATCH[2] * 100 + ${BASH_REMATCH[4]:-0} ))
 if [ "$RELEASE" = 1 ]; then
     [ "$ISO" = 1 ] || { echo "release: only the iso APK is published"; exit 1; }

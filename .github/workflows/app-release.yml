@@ -2,22 +2,25 @@ name: App Release
 
 # Compila la app para Android ARM64 (Vulkan), la firma con ANDROID_KEY y
 # publica una release versionada en este repo: "beta" (pre-release, el siguiente número tras la última
-# estable) o "estable" (la última beta sin el estado beta; un número más si hubo cambios desde ella). El APK no lleva datos del juego
-# (android_build.sh lo comprueba): cada uno pone su ISO. Los datos para compilar (ELF/ISO) se bajan en
-# el runner con PRIVATE_REPO_TOKEN (ISO de Yotakon/PES-PSP) y no se publican.
+# estable) o "estable" (la última beta sin el estado beta; un número más si hubo cambios desde ella).
+# "alfa" es solo una APK de prueba manual (artifact de la corrida): no crea tag ni release, no cuenta
+# para la numeración y no aparece en el canal beta/estable; su nombre lleva -alfa y, al pasar a beta,
+# beta toma el mismo número de versión. El APK no lleva datos del juego (android_build.sh lo comprueba):
+# cada uno pone su ISO. Los datos para compilar (ELF/ISO) se bajan en el runner con PRIVATE_REPO_TOKEN
+# (ISO de Yotakon/PES-PSP) y no se publican.
 on:
   workflow_dispatch:
     inputs:
       publicar:
-        description: "1 = publicar release; 0 = solo compilar (el APK queda en la corrida)"
+        description: "1 = publicar release (solo beta/estable); 0 = solo artifact (alfa siempre es artifact manual)"
         default: "1"
       tipo:
-        description: "beta (pre-release) o estable"
+        description: "alfa (APK de prueba manual, sin release) | beta (pre-release) | estable"
         type: choice
-        options: [beta, estable]
-        default: beta
+        options: [alfa, beta, estable]
+        default: alfa
       version:
-        description: "Versión a publicar (p. ej. 1.2.0); vacío = la que toque"
+        description: "Versión base (p. ej. 1.2.0); el sufijo -beta/-alfa lo pone el tipo; vacío = la que toque"
         default: ""
 
 permissions:
@@ -54,13 +57,15 @@ jobs:
           submodules: false
           fetch-depth: 0        # historia y tags: las notas de la release salen de los commits
 
-      # Estable X.Y.Z; beta X.Y.Z-beta. Beta: un número más que lo último publicado. Estable: el número de
+      # Estable X.Y.Z; beta X.Y.Z-beta; alfa X.Y.Z-alfa (mismo número base, sin release/tag ni contar en
+      # la numeración de releases). Beta: un número más que lo último publicado. Estable: el número de
       # la última beta; si desde ella hubo cambios en la app, uno más.
       - name: Version
         id: ver
         env:
           TIPO: ${{ inputs.tipo }}
           WANT: ${{ inputs.version }}
+          PUBLICAR: ${{ inputs.publicar }}
         run: |
           set -euo pipefail
           gh release list -R "$PUB_REPO" --limit 200 --json tagName,isDraft \
@@ -83,10 +88,16 @@ jobs:
             v=$(next "$top")
           fi
           [ "$TIPO" = beta ] && v="$v-beta"
-          if grep -qx "v$v" /tmp/rel.txt; then echo "::error::v$v ya existe"; exit 1; fi
+          [ "$TIPO" = alfa ] && v="$v-alfa"
+          if [ "$TIPO" = alfa ]; then
+            base=${v%-alfa}
+            if grep -qxE "v${base}(-beta)?" /tmp/rel.txt; then echo "::error::v$base ya esta publicado; usa otra version para el alfa"; exit 1; fi
+          elif grep -qx "v$v" /tmp/rel.txt; then echo "::error::v$v ya existe"; exit 1; fi
+          pub=0
+          if [ "$TIPO" != alfa ] && [ "$PUBLICAR" = 1 ]; then pub=1; fi
           echo "$v" > fork/VERSION
-          { echo "v=$v"; echo "stable=$stable"; } >> "$GITHUB_OUTPUT"
-          echo "Versión: $v (estable anterior: ${stable:-ninguna})"
+          { echo "v=$v"; echo "stable=$stable"; echo "pub=$pub"; } >> "$GITHUB_OUTPUT"
+          echo "Versión: $v (estable anterior: ${stable:-ninguna}, publicar=$pub)"
 
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
@@ -307,8 +318,8 @@ jobs:
           echo "::error::El fork cambio durante la corrida (compilando ${built:0:7}, ahora ${last:0:7}). Corrida descartada: vuelve a lanzarla para compilar lo ultimo."
           exit 1
 
-      - name: APK de prueba (sin release)
-        if: inputs.publicar != '1'
+      - name: APK de prueba (sin release; descarga manual del artifact)
+        if: steps.ver.outputs.pub != '1'
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.apk.outputs.name }}
@@ -318,7 +329,7 @@ jobs:
       # Un release por version (no se borran los anteriores), en el repo del fork. El APK no lleva datos del
       # juego (android_build.sh lo comprueba), asi que puede ser publico.
       - name: Publicar release versionado (repo del fork)
-        if: inputs.publicar == '1'
+        if: steps.ver.outputs.pub == '1'
         env:
           REF: ${{ github.ref_name }}
           V: ${{ steps.ver.outputs.v }}

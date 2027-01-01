@@ -92,16 +92,27 @@ public final class Updater {
         return out.toString();
     }
 
-    /* "1.0.10" is newer than "1.0.9": number by number. */
+    private static String baseVersion(String v) {
+        return v.replaceFirst("-(alfa|alpha|beta)$", "");
+    }
+
+    /* alfa < beta < estable; las alfas son pruebas manuales, beta/estable las publicadas. */
+    private static int channelRank(String v) {
+        if (v.endsWith("-alfa") || v.endsWith("-alpha")) return 0;
+        if (v.endsWith("-beta")) return 1;
+        return 2;
+    }
+
+    /* "1.0.10" is newer than "1.0.9": number by number, then channel (alfa < beta < estable). */
     static int compare(String a, String b) {
-        final boolean p = a.endsWith("-beta"), q = b.endsWith("-beta");
-        final String[] x = a.replace("-beta", "").split("\\."), y = b.replace("-beta", "").split("\\.");
+        final String[] x = baseVersion(a).split("\\."), y = baseVersion(b).split("\\.");
         for (int i = 0; i < Math.max(x.length, y.length); i++) {
             final int m = i < x.length ? Integer.parseInt(x[i].trim()) : 0;
             final int n = i < y.length ? Integer.parseInt(y[i].trim()) : 0;
             if (m != n) return m < n ? -1 : 1;
         }
-        return p == q ? 0 : p ? -1 : 1;                  /* the beta comes before its stable */
+        final int ra = channelRank(a), rb = channelRank(b);
+        return ra == rb ? 0 : ra < rb ? -1 : 1;
     }
 
     private static String get(String address) throws Exception {

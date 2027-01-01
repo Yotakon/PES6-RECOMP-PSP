@@ -77,7 +77,10 @@ gh release create v1.0 build/android/PES6-1.0.apk --title "PES6 1.0" --notes-fil
   `pes6-release.jks.pass`), fuera del repo. **Sin ella no se puede publicar una actualización que se
   instale encima** (Android exige la misma firma): hay que guardar copia de los dos ficheros.
 - **Versión:** `VERSION=a.b[.c]` → `versionName`, y `versionCode = a·10000 + b·100 + c`; cada
-  Release necesita uno mayor que la anterior.
+  Release necesita uno mayor que la anterior. Sufijos de canal: `-beta` (pre-release) y `-alfa`
+  (prueba manual, sin release; `versionCode` sigue siendo el de la base). El alfa se descarga
+  del artifact de App Release y al pasar a beta conserva el mismo número base (`1.1.111-alfa` →
+  `v1.1.111-beta`); Actualizar ignora los tags alfa.
 - La APK de release no se instala encima de una `iso` de depuración (otra firma): hay que
   desinstalar esa primero, y con ella se van su ISO copiada y sus guardados.
 
