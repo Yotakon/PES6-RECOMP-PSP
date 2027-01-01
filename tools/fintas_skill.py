@@ -502,6 +502,24 @@ def clip_frames(feints, move_id):
             row["ball_vel"] = tuple((b[j]-a[j])*FRAMES_HZ for j in range(3))
         else:
             row["ball_vel"] = None
+        # velocidad tangencial del hueso del pie respecto a la superficie del balon
+        row["tang_vel"] = {"R": None, "L": None}
+        if row["ball"]:
+            for foot in ("R", "L"):
+                fp = row["feet"][foot]
+                n = [row["ball"][j] - fp[j] for j in range(3)]
+                nl = math.sqrt(sum(x*x for x in n))
+                v = row["foot_vel"][foot]
+                if nl > 1e-9:
+                    n = [x / nl for x in n]
+                    vn = sum(v[j] * n[j] for j in range(3))
+                    vt = [v[j] - vn * n[j] for j in range(3)]
+                    row["tang_vel"][foot] = math.sqrt(sum(x*x for x in vt))
+                else:
+                    row["tang_vel"][foot] = math.sqrt(sum(x*x for x in v))
+        row["slip_xz"] = {"R": 0.0, "L": 0.0}
+        row["slip_y"] = {"R": 0.0, "L": 0.0}
+        row["stance"] = {"R": False, "L": False}
     return meta, out
 
 
@@ -531,6 +549,11 @@ def stance_windows(rows):
                 ydev = max(abs(rows[k]["feet"][foot][1]-p0[1]) for k in range(i, j+1))
                 windows.append(dict(foot=foot, i0=i, i1=j, t0=rows[i]["t"], t1=rows[j]["t"],
                                     slip_xz=slip_xz, slip_y=ydev))
+                for k in range(i, j+1):
+                    pk = rows[k]["feet"][foot]
+                    rows[k]["stance"][foot] = True
+                    rows[k]["slip_xz"][foot] = math.hypot(pk[0]-p0[0], pk[2]-p0[2])
+                    rows[k]["slip_y"][foot] = abs(pk[1]-p0[1])
             i = j + 1
     return windows
 
@@ -829,6 +852,7 @@ def cmd_bake(a):
     report_dir = a.report or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "fintaskill")
     os.makedirs(report_dir, exist_ok=True)
     rows_report = []
+    frames_report = []
     all_specs = {}
     for mid in MOVE_ORDER:
         if a.only and mid not in a.only:
@@ -842,6 +866,7 @@ def cmd_bake(a):
         m = spec["metrics"]
         issues = validate_spec(spec)
         lvl = worst(issues)
+        flags = ["%s %s" % (l, msg) for (l, msg, _v, _t) in issues if l != "OK"]
         path = os.path.join(out, mid + ".json")
         with open(path, "w", encoding="utf-8") as f:
             json.dump(spec, f, ensure_ascii=False, indent=1)
@@ -849,11 +874,25 @@ def cmd_bake(a):
                     contactGapM=m["contactGapM"], maxSnapDistance=m["maxSnapDistance"],
                     baselineFootSlipXZ=m["baselineFootSlipXZ"], baselineFootSlipY=m["baselineFootSlipY"],
                     newFootSlipXZ=m["newFootSlipXZ"], newFootSlipY=m["newFootSlipY"],
-                    ballSpeedJumpMps=m["ballSpeedJumpMps"], exitVelocityError=m["exitVelocityError"])
+                    ballSpeedJumpMps=m["ballSpeedJumpMps"], exitVelocityError=m["exitVelocityError"],
+                    flags="; ".join(flags))
         rows_report.append(line)
-        print("%-6s %-24s contactos=%d gap=%.3fm snap=%.2fm slipXZ %.3f->%.3f m slipY %.3f->%.3f m"
+        for r in rows:
+            def val(x):
+                return "" if x is None else round(float(x), 5)
+            frames_report.append(dict(
+                id=mid, frame=r["frame"], t=round(r["t"], 4),
+                gapR_m=val(r["gaps"]["R"]), gapL_m=val(r["gaps"]["L"]),
+                footSpeedR_mps=val(math.sqrt(sum(x*x for x in r["foot_vel"]["R"]))),
+                footSpeedL_mps=val(math.sqrt(sum(x*x for x in r["foot_vel"]["L"]))),
+                tangSpeedR_mps=val(r["tang_vel"]["R"]),
+                tangSpeedL_mps=val(r["tang_vel"]["L"]),
+                stanceR=int(r["stance"]["R"]), slipXZ_R_m=val(r["slip_xz"]["R"]), slipY_R_m=val(r["slip_y"]["R"]),
+                stanceL=int(r["stance"]["L"]), slipXZ_L_m=val(r["slip_xz"]["L"]), slipY_L_m=val(r["slip_y"]["L"])))
+        print("%-6s %-24s contactos=%d gap=%.3fm snap=%.2fm slipXZ %.3f->%.3f m slipY %.3f->%.3f m [%s]"
               % (lvl, mid, len(spec["contacts"]), m["contactGapM"], m["maxSnapDistance"],
-                 m["baselineFootSlipXZ"], m["newFootSlipXZ"], m["baselineFootSlipY"], m["newFootSlipY"]))
+                 m["baselineFootSlipXZ"], m["newFootSlipXZ"], m["baselineFootSlipY"], m["newFootSlipY"],
+                 line["flags"] or "OK"))
     json.dump(all_specs, open(os.path.join(report_dir, "manifests_all.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     with open(os.path.join(report_dir, "metrics.json"), "w", encoding="utf-8") as f:
         json.dump(rows_report, f, ensure_ascii=False, indent=1)
@@ -864,7 +903,13 @@ def cmd_bake(a):
             w.writeheader()
             for r in rows_report:
                 w.writerow(r)
-    print("manifiestos: %s\nreporte: %s/metrics.{json,csv}" % (out, report_dir))
+    if frames_report:
+        with open(os.path.join(report_dir, "frames.csv"), "w", encoding="utf-8", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=list(frames_report[0].keys()))
+            w.writeheader()
+            for r in frames_report:
+                w.writerow(r)
+    print("manifiestos: %s\nreporte: %s/metrics.{json,csv} + frames.csv (%d filas)" % (out, report_dir, len(frames_report)))
     bad = [r for r in rows_report if r["verdict"] == "REJECT"]
     return 1 if bad else 0
 
@@ -877,21 +922,35 @@ def cmd_validate(a):
         else:
             paths.append(p)
     ok = True
+    vrows = []
     for p in paths:
         try:
             spec = json.load(open(p, encoding="utf-8"))
         except Exception as e:
             print("REJECT %s: JSON invalido: %s" % (p, e))
+            vrows.append(dict(path=p, id=os.path.basename(p), verdict="REJECT",
+                              flags="JSON invalido: %s" % e))
             ok = False
             continue
         issues = validate_spec(spec)
         lvl = worst(issues)
+        flags = ["%s %s" % (l, msg) for (l, msg, _v, _t) in issues if l != "OK"]
+        vrows.append(dict(path=p, id=spec.get("id", p), verdict=lvl, flags="; ".join(flags)))
         print("%-6s %s" % (lvl, spec.get("id", p)))
-        for it in issues:
-            if it[0] != "OK":
-                print("       %s %s" % (it[0], it[1]))
+        for f in flags:
+            print("       %s" % f)
         if lvl == "REJECT":
             ok = False
+    if a.report and vrows:
+        os.makedirs(a.report, exist_ok=True)
+        with open(os.path.join(a.report, "validate.json"), "w", encoding="utf-8") as f:
+            json.dump(vrows, f, ensure_ascii=False, indent=1)
+        with open(os.path.join(a.report, "validate.csv"), "w", encoding="utf-8", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=list(vrows[0].keys()))
+            w.writeheader()
+            for r in vrows:
+                w.writerow(r)
+        print("reporte: %s/validate.{json,csv}" % a.report)
     if a.thresholds:
         for k, (tgt, warn, rej) in THRESHOLDS.items():
             print("%-22s objetivo<=%s  aviso<=%s  rechazo>%s" % (k, tgt, warn, rej))
@@ -934,7 +993,7 @@ def main():
     b.set_defaults(func=cmd_bake)
     v = sub.add_parser("validate", help="valida uno o varios manifiestos contra los umbrales")
     v.add_argument("paths", nargs="+")
-    v.add_argument("--report", default=None)
+    v.add_argument("--report", default=None, help="directorio donde escribir validate.{json,csv}")
     v.add_argument("--thresholds", action="store_true", help="imprime la tabla de umbrales")
     v.set_defaults(func=cmd_validate)
     au = sub.add_parser("audit", help="inventario y diagnostico de los clips disponibles")

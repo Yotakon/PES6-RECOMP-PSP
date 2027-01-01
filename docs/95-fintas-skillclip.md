@@ -177,3 +177,16 @@ prueba en dispositivo Android (el overlay solo se dibuja con debug activo).
   en orden y coherencia pie-hueso, curvas en [0,1], ventanas de `footLocks`, rangos de
   `speedCompensation`/`ballConstraint` y coherencia de `exitVelocityError`; los 14
   manifiestos pasan el esquema (los `REJECT` restantes son de métricas, no de formato).
+
+## 10. Baker y validador: reporte por cuadro y flags (01/01/2027)
+
+- `tools/fintas_skill.py bake` escribe en `--report`: `metrics.json/csv` (una fila por clip con
+  veredicto, metricas y `flags` con los avisos/rechazos concretos), `manifests_all.json` y
+  `frames.csv` por cuadro a 60 Hz (`gapR_m/gapL_m` distancia minima superficie bota-balon con
+  radio de balon 0,108686 m, `footSpeed*`, `tangSpeed*` componente tangencial del hueso del
+  pie respecto al balon, `stance*` y `slipXZ_*`/`slipY_*` del pie de apoyo).
+- `validate --report DIR` escribe `validate.json/csv` (path, id, verdict, flags); antes
+  aceptaba `--report` pero no lo usaba. `tools/fintas_skill_test.sh` comprueba ambos reportes,
+  `frames.csv` en el rehorneado privado y que los manifiestos re-horneados no cambian.
+- Los 14 manifiestos versionados no cambian con el nuevo reporte (solo se anaden salidas de
+  diagnostico); `bash tools/fintas_skill_test.sh` PASS.

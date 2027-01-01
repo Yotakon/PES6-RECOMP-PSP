@@ -10,8 +10,11 @@ T="$ROOT/build/fintaskill_test"
 rm -rf "$T"
 mkdir -p "$T"
 MAN="$ROOT/tools/data/fintas_skill"
-python3 "$ROOT/tools/fintas_skill.py" validate "$MAN" --thresholds > "$T/validate.log" || true
+python3 "$ROOT/tools/fintas_skill.py" validate "$MAN" --thresholds --report "$T/validate" > "$T/validate.log" || true
 grep -E "^(OK|WARN|REJECT)" "$T/validate.log" | head -30
+for f in validate.json validate.csv; do
+    if [ ! -s "$T/validate/$f" ]; then echo "FAIL: falta $T/validate/$f"; exit 1; fi
+done
 if grep -q "^REJECT" "$T/validate.log"; then
     echo "AVISO: hay clips problemáticos marcados REJECT (esperado: tunel/control/sombrero/arcoiris_atras/doble_toque)"
 fi
@@ -49,7 +52,15 @@ gcc -O1 -Wall -Wextra -Werror -DPES6_SKILL_NO_GE -I"$ROOT/runtime/common" \
 "$T/skillclip_test" "$MAN"
 FEINTS="${PES6_SKILL_FEINTS:-/storage/emulated/0/PES6Recomp/assets/animations/feints}"
 if [ -f "$FEINTS/arcoiris_flick.mot" ] && [ -f /storage/emulated/0/PES6Recomp/assets/bodies/body0996.p6m ]; then
-    python3 "$ROOT/tools/fintas_skill.py" bake --feints "$FEINTS" --out "$T/manifests" --report "$T" --only arcoiris_parado --only arcoiris_flick
+    python3 "$ROOT/tools/fintas_skill.py" bake --feints "$FEINTS" --out "$T/manifests" --report "$T" --only arcoiris_parado --only arcoiris_flick || true
+    for f in metrics.json metrics.csv frames.csv; do
+        if [ ! -s "$T/$f" ]; then echo "FAIL: falta reporte $T/$f"; exit 1; fi
+    done
+    for m in arcoiris_parado arcoiris_flick; do
+        if ! diff -q "$T/manifests/$m.json" "$MAN/$m.json" >/dev/null; then
+            echo "FAIL: $m re-horneado difiere del versionado"; diff -u "$MAN/$m.json" "$T/manifests/$m.json" | head -20; exit 1
+        fi
+    done
     "$T/skillclip_test" "$T/manifests"
 fi
 echo "PASS"
