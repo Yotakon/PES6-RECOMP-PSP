@@ -2571,9 +2571,12 @@ static int flick_variant(uint32_t ch, float vx, float vz, int dir, uint16_t id, 
     const int stopped = kmh <= 8.8f || (away > 0.0f && (bx * fx + bz * fz) / away < 0.19509f);
     fprintf(stderr, "[flick] speed %.1f km/h dir %d id %u\n", kmh, dir, id);
     if (dir == DIR_SIDE) return -1;
-    if (!stopped) return dir == DIR_FRONT ? FLICK_ARCOIRIS : -1;    /* the sombrero is only for a man standing */
+    if (!stopped) return dir == DIR_FRONT ? FLICK_ARCOIRIS : -1;    /* el sombrero es solo parado */
     if (dir == DIR_BACK) return FLICK_ARCOIRIS_BACK;
-    return tec >= SOMBRERO_SPECIAL ? FLICK_ARCOIRIS_FLICK : FLICK_ARCOIRIS_STAND;
+    /* Simplificacion pedida por el usuario: normal y especial se veian iguales; queda una sola
+     * variante parada (arcoiris_parado), sin seleccionar arcoiris_flick. */
+    (void)tec;
+    return FLICK_ARCOIRIS_STAND;
 }
 /* 1 when a flick ends; *mirror: the side it asks for (the clip takes the ball towards the +side axis, which is a turn
  * clockwise from his facing). */
@@ -2985,12 +2988,8 @@ static void rainbow_step(void) {
                 / (13465.0f / 52.5f) * (pes6_match_at_60 ? 60.0f : 30.0f) * 3.6f <= 8.8f &&
             flick_motion_load(&g_moves[FLICK_DOUBLETOUCH_STAND]))
             variant = FLICK_DOUBLETOUCH_STAND;
-        /* PES 2021 takes the run clip over speed class 0 (8.8 km/h or less, as the arcoiris). */
-        if (variant == FLICK_DOUBLETOUCH_STEP &&
-            hypotf(psp_read_f32(ch + 0xE0u) - g_flick.px, psp_read_f32(ch + 0xE8u) - g_flick.pz)
-                / (13465.0f / 52.5f) * (pes6_match_at_60 ? 60.0f : 30.0f) * 3.6f > 8.8f &&
-            flick_motion_load(&g_moves[FLICK_DOUBLETOUCH_STEP_RUN]))
-            variant = FLICK_DOUBLETOUCH_STEP_RUN;
+        /* Simplificacion pedida por el usuario: la croqueta con salto en movimiento usaba el clip
+         * _trote y salia mal; queda una sola variante (doble_toque_salto.mot) para parado y trote. */
         /* and the nutmeg its trot clip over speed class 0 */
         if (variant == FLICK_NUTMEG_STAND &&
             hypotf(psp_read_f32(ch + 0xE0u) - g_flick.px, psp_read_f32(ch + 0xE8u) - g_flick.pz)

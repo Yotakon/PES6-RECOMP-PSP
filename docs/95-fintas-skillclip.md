@@ -324,3 +324,12 @@ prueba en dispositivo Android (el overlay solo se dibuja con debug activo).
   copiados a `/storage/emulated/0/PES6Recomp/assets/animations/feints/`; `bash
   tools/fintas_skill_test.sh` PASS (no toca manifiestos SkillClipSpec). Validacion visual
   pendiente en la nueva alfa.
+
+## 20. Simplificacion de variantes (01/01/2027, decision del usuario)
+
+- Arcoiris: `flick_variant()` ya no elige `arcoiris_flick` (especial por Tecnica >= 90); parado
+  usa siempre `arcoiris_parado.mot` y en carrera `arcoiris.mot` (el sombrero atras sigue igual).
+  Motivo: normal y especial se veian iguales en partido; no se mantienen dos variantes activas.
+- Croqueta con salto: se retira el cambio a `doble_toque_salto_trote.mot` por velocidad > 8.8 km/h;
+  L2 usa siempre `doble_toque_salto.mot` (parado o en movimiento). Motivo: en movimiento el clip
+  de trote rompia la animacion/toque. Los archivos privados y tablas quedan en disco, sin usar.
