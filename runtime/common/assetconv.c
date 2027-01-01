@@ -412,7 +412,7 @@ pes6_conv_job *pes6_conv_start(int type, const char *in_dir, const char *out_dir
         if (type == PES6_CONV_PCFACE) {
             const int nbins = j->nitems;
             j->nitems = 0;
-            heads_scan(j);
+            if (pes6_pcface_opciones() & PES6_PCFACE_MAP_MERGE) heads_scan(j);
             if (j->nitems) {
                 for (int i = 0; i < nbins; i++) free(j->items[i]);
                 free(j->items);

@@ -20,6 +20,23 @@
 #define UNIT 16.0f
 #define MORPHS 15
 
+/* Opciones de compatibilidad PES 6 PC/P6M1: por defecto activas; se pueden apagar desde env.txt
+ * (PES6_PCFACE_PART3=0, PES6_PCFACE_PELO_P6M1=0, PES6_PCFACE_FUSION=0) para dejar el P6M normal. */
+unsigned pes6_pcface_opciones(void) {
+    static unsigned opciones;
+    static int leido;
+    if (!leido) {
+        unsigned o = PES6_PCFACE_PART3 | PES6_PCFACE_HAIR_P6M1 | PES6_PCFACE_MAP_MERGE;
+        const char *e;
+        if ((e = getenv("PES6_PCFACE_PART3")) && e[0] == '0') o &= ~PES6_PCFACE_PART3;
+        if ((e = getenv("PES6_PCFACE_PELO_P6M1")) && e[0] == '0') o &= ~PES6_PCFACE_HAIR_P6M1;
+        if ((e = getenv("PES6_PCFACE_FUSION")) && e[0] == '0') o &= ~PES6_PCFACE_MAP_MERGE;
+        opciones = o;
+        leido = 1;
+    }
+    return opciones;
+}
+
 static uint32_t r32(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 static uint32_t r16(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8; }
 
@@ -309,7 +326,15 @@ static int add_piece(p6m_model *M, const pcmodel *m, const char *mat_name, uint3
     p6m_mat mat;
     p6m_mat_default(&mat);
     snprintf(mat.name, sizeof mat.name, "%s", mat_name);
-    if (node == 0x9002) mat.blend = 1;      /* pelo: bordes y puntas mezclados (dos pasadas en ge.c) */
+    const unsigned op = pes6_pcface_opciones();
+    if (node == 0x9002) {
+        if (op & PES6_PCFACE_HAIR_P6M1) {
+            mat.flags |= P6M_MATF_HAIR_P6M1;
+            mat.blend = 1;                  /* pelo P6M1: dos pasadas en ge.c */
+        }
+    } else if (op & PES6_PCFACE_PART3) {
+        mat.flags |= P6M_MATF_PART3;        /* cara PES 6 PC: part[3] por ranuras */
+    }
     int aw = 0, ah = 0;
     uint32_t *atlas = make_atlas(m, &aw, &ah);
     if (!atlas) return 0;

@@ -36,6 +36,11 @@ enum { P6M_OPT_DEDUP_VERTS = 1u << 0,
        P6M_OPT_SORT_BY_MAT  = 1u << 1,
        P6M_OPT_LOD_DECIMATED = 1u << 2 };
 
+/* MATL.flags: capacidades opcionales por material (0 en el P6M normal; el resto de bits se
+ * ignoran). Activan el aspecto P6M1 solo en las mallas que las llevan. */
+enum { P6M_MATF_PART3 = 1u << 8,       /* cara PES 6 PC: partir MOR2.part[3] con texturas del juego */
+       P6M_MATF_HAIR_P6M1 = 1u << 9 };  /* pelo PES 6 PC: dos pasadas 0xE0/0x04 como P6M1 */
+
 /* Canales opcionales de un morph/blendshape (MOR2). Posicion siempre presente;
  * normales y UVs opcionales por canal. */
 enum { P6M_MORPH_POS = 1u << 0,
@@ -148,5 +153,6 @@ int p6m_import_file(const char *path, p6m_model *m, char *err, size_t errlen);
 int p6m_add_tex_rgba(p6m_model *m, const uint8_t *rgba, int w, int h);
 int p6m_add_mat(p6m_model *m, const p6m_mat *mat);
 void p6m_mat_default(p6m_mat *mat);
+int p6m_mat_flag(const p6m_mat *mat, uint32_t flag);
 
 #endif

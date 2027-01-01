@@ -132,10 +132,18 @@ static uint64_t morph_uid_nuevo(void) {          /* pes6_mesh.morph_uid */
     return __atomic_add_fetch(&cargas, 1, __ATOMIC_RELAXED);
 }
 
-/* Solo las caras convertidas de PES 6 PC (tools/cara/pc_face.py o runtime/common/pcface.c) llevan
- * part[3] y se dibujan por ranuras con las texturas del juego; el resto de P6M no. */
-static int es_p6m_cara_pes6_pc(const p6m_model *pm) {
-    return !strncmp(pm->source, "pcface:", 7) || !strncmp(pm->source, "pc_face:", 8);
+/* Capacidades opcionales del material P6M (MATL.flags): part[3] por ranuras y pelo P6M1. Las
+ * activa el conversor PES 6 PC; sin el flag el P6M se comporta como siempre. */
+static void aplicar_flags_p6m(pes6_mesh *m, const p6m_model *pm, uint32_t mi) {
+    if (mi >= pm->nmats) return;
+    const p6m_mat *mat = &pm->mats[mi];
+    if (p6m_mat_flag(mat, P6M_MATF_PART3) &&
+        pm->part[0] + pm->part[1] + pm->part[2] > 0 &&
+        pm->part[0] + pm->part[1] + pm->part[2] <= m->nt) {
+        m->part3_on = 1;
+        m->part[0] = pm->part[0]; m->part[1] = pm->part[1]; m->part[2] = pm->part[2];
+    }
+    if (p6m_mat_flag(mat, P6M_MATF_HAIR_P6M1)) m->hair_p6m1 = 1;
 }
 
 /* P6M nativo: GEOM -> v[8] (x,y,z,u,v,nx,ny,nz), TEX del material -> tex_px, MORPH -> 15 gestos. */
@@ -182,10 +190,7 @@ static int fill_from_p6m(const p6m_model *pm, pes6_mesh *m) {
             }
         }
     }
-    m->pc_pes6 = es_p6m_cara_pes6_pc(pm);
-    if (m->pc_pes6 && pm->part[0] + pm->part[1] + pm->part[2] <= m->nt) {
-        m->part[0] = pm->part[0]; m->part[1] = pm->part[1]; m->part[2] = pm->part[2];
-    }
+    if (mat_tex < pm->nmats) aplicar_flags_p6m(m, pm, mat_tex);
     return 0;
 }
 
@@ -376,11 +381,7 @@ static int fill_pieza_pack(const p6m_model *pm, int kind, pes6_mesh *m,
             }
         }
     }
-    m->pc_pes6 = es_p6m_cara_pes6_pc(pm);
-    if (kind == PK_CARA && m->pc_pes6 &&
-        pm->part[0] + pm->part[1] + pm->part[2] <= m->nt) {
-        m->part[0] = pm->part[0]; m->part[1] = pm->part[1]; m->part[2] = pm->part[2];
-    }
+    aplicar_flags_p6m(m, pm, mat_sel);
     m->id = id;
     snprintf(m->path, sizeof m->path, "%s", path);
     free(vmap);

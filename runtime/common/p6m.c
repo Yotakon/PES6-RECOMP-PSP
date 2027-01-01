@@ -32,6 +32,10 @@ void p6m_mat_default(p6m_mat *m) {
     m->base_color[0] = m->base_color[1] = m->base_color[2] = m->base_color[3] = 1.0f;
 }
 
+int p6m_mat_flag(const p6m_mat *mat, uint32_t flag) {
+    return mat && (mat->flags & flag) != 0;
+}
+
 void p6m_model_init(p6m_model *m) { if (m) memset(m, 0, sizeof *m); }
 
 static int model_has_skin(const p6m_model *m) {

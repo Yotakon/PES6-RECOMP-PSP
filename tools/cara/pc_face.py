@@ -320,6 +320,10 @@ def main():
     ap.add_argument("--pelo-atest", type=int, default=128, help="alpha-test GEQUAL del pelo (128 como pcface.c)")
     ap.add_argument("--borde", action="store_true", help="ajusta el contorno a la union con la cabeza")
     ap.add_argument("--boca-pc", action="store_true", help="deja los labios separados como en el .bin")
+    ap.add_argument("--sin-part3", action="store_true",
+                    help="no activa MATL.flags PART3 (P6M normal, sin ranuras del juego)")
+    ap.add_argument("--sin-pelo-p6m1", action="store_true",
+                    help="no activa MATL.flags HAIR_P6M1 (pelo P6M normal, no dos pasadas)")
     a = ap.parse_args()
     V, T, tex, n_piezas = pc_face(a.cara, a.ojos_propios, a.borde, not a.boca_pc)
     morphs = suavizar_boca(V, pc_morphs(a.cara))
@@ -331,6 +335,8 @@ def main():
     idx = [int(x) for t in T for x in t]
     textures, mats, sections = [], [], []
     mat = P6M.mat_default("cara", tex=-1)
+    if not a.sin_part3:
+        mat["flags"] |= P6M.MATF_PART3
     tface = atlas_tex(tex, a.escala, a.atlas)
     if tface is not None:
         mat["tex"] = 0
@@ -349,7 +355,9 @@ def main():
         idx_h = [int(x) + off for t in TH for x in t]
         mh = P6M.mat_default("pelo", tex=-1, atest=1, atest_func=7,
                             atest_ref=max(0, min(255, int(a.pelo_atest))),
-                            atest_mask=0xFF, blend=1)
+                            atest_mask=0xFF, blend=0 if a.sin_pelo_p6m1 else 1)
+        if not a.sin_pelo_p6m1:
+            mh["flags"] |= P6M.MATF_HAIR_P6M1
         the = atlas_tex(texh, a.escala, a.atlas_pelo)
         if the is not None:
             mh["tex"] = len(textures)

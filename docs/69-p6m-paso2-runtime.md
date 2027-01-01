@@ -1303,23 +1303,25 @@ El runtime lee todos los `.p6pak` de `assets/stadiums/` (p. ej. `stadium_00.p6pa
   `part[3]` y usan las texturas del juego para ojos, cuencas y boca, asi que esas piezas salian
   con el atlas de la cara (UV de plantilla) en vez de con la textura del juego: la conversion a
   P6M no se veia como la antigua a P6M1.
-- **Arreglo (solo caras PES 6 PC):** `pcface.c` marca su salida con origen
-  `pcface:pes6pc:` (`pc_face.py` con `pc_face:`); `mesh.c` solo copia `pm->part[3]` y activa
-  `pc_pes6` cuando el origen es el conversor de caras PES 6 PC (`es_p6m_cara_pes6_pc`), tanto en
-  `fill_from_p6m` como en `fill_pieza_pack(K_CARA)`. `faces.c` pasa `part` a
-  `pes6_ge_mesh.part` solo si `pc_pes6`; `ge.c` vuelve a trocear `mesh_draw(..., slot)` y a
-  dibujar cada ranura (`by_part`), con la textura/UV del juego en las ranuras 1-3 y el atlas en la
-  0; `g_face_done` se reinicia al empezar cada cabeza y se guarda en `ge_rec.c`. Las demás
-  cabezas P6M (PES 2021 y packs) no entran en este camino y siguen con sus piezas y texturas
-  embebidas. Documento actualizado en `docs/89-motor-3d.md`.
+- **Arreglo (solo caras PES 6 PC):** el conversor activa `MATL.flags` `P6M_MATF_PART3` (`0x100`,
+  cara) y `P6M_MATF_HAIR_P6M1` (`0x200`, pelo) en el P6M; `mesh.c` lee ambos flags en un unico
+  `aplicar_flags_p6m` (copia `part[3]`/`part3_on` y marca `hair_p6m1`), sin depender del texto
+  `source`. `faces.c` pasa `part` a `pes6_ge_mesh.part` solo si `part3_on`; `ge.c` trocea
+  `mesh_draw(..., slot)` y dibuja cada ranura (`by_part`) con la textura/UV del juego en 1-3 y
+  el atlas en 0; `g_face_done` se reinicia al empezar cada cabeza y se guarda en `ge_rec.c`.
+  Sin flags (todo el P6M existente: PES 2021, packs y caras PC antiguas) no cambia nada.
+- **Opciones activables:** `pcface.c` centraliza `pes6_pcface_opciones()`:
+  `PES6_PCFACE_PART3`, `PES6_PCFACE_HAIR_P6M1` y `PES6_PCFACE_MAP_MERGE` activas por defecto;
+  en `env.txt` `PES6_PCFACE_PART3=0`, `PES6_PCFACE_PELO_P6M1=0` o `PES6_PCFACE_FUSION=0` las
+  apagan y dejan el P6M normal. En Python: `pc_face.py --sin-part3` / `--sin-pelo-p6m1`.
+  Hay que reconvertir las caras/pelos PES 6 PC para que lleven los flags.
 
 ### Pelo PES 6 PC como P6M1 y fusion cara+pelo con map.txt (01/01/2027)
 
-- **Pelo:** `fill_pieza_pack` marca `pc_pes6` tambien en la pieza `pelo`; `faces.c` le fuerza
-  `atest_ref=0` y `blend=1`, y `ge.c` vuelve a dos pasadas (`0xE0` solido con Z y `0x04`
-  mezclado sin Z) para pelo P6M1/PES 6 PC, dejando en un pase el pelo P6M con `atest_ref`
-  propio (PES 2021). El conversor de la app convierte tambien el pelo suelto como material
-  `pelo` (`0x9002`, `blend=1`) para que tenga el mismo trato.
+- **Pelo:** la pieza `pelo` con `P6M_MATF_HAIR_P6M1` fuerza en `faces.c` `atest_ref=0` y
+  `blend=1`, y `ge.c` hace dos pasadas (`0xE0` solido con Z y `0x04` mezclado sin Z) como P6M1;
+  el pelo P6M sin flag conserva su `atest_ref`/`blend` (PES 2021 en un pase). El conversor de la
+  app convierte tambien el pelo suelto como material `pelo` (`0x9002`) con el flag.
 - **Fusion por mapas:** `assetconv.c` empareja el `map.txt` de caras con el de pelo hermano
   (`faces/map.txt` + `hair/map.txt`) o con el subdirectorio `hair` de la carpeta de entrada
   (tambien si se elige directamente `faces` o una raiz con `map.txt` y `hair/map.txt`), sin
