@@ -45,10 +45,12 @@ Referencias: `docs/87-fintas-pes2021.md` (reglas PES 2021 y errores ya cometidos
   `type` `feint_touch`/`exit_touch` (y `approach` si se modela la carrera previa),
   `impulse` vector m/s del pie en el toque, `spin` rad/s, `radiusOffset` hueco medido
   entre la malla real de la bota P6M (triángulos rígidos a `t1_12`/`t1_13`) y la superficie
-  del balón (el `.mot` se decodifica con el formato PES 6 PS2 tipo 2 validado).
-  El horneador detecta mínimos locales de la distancia superficie pie-balón; si un clip no
-  tiene mínimo claro (p. ej. `.ball` con una sola clave destino), revisa el clip de origen
-  antes de editar `time` a mano.
+  del balón (el `.mot` se decodifica con el formato PES 6 PS2 tipo 2 validado, 30 Hz).
+  Si existe `<clip>.mot.hit` (hit_data de PES 2021), los contactos se toman de ese sidecar
+  (`contactSource=pes2021_hit_data`) en sus cuadros/pies exactos; si no, el horneador detecta
+  mínimos locales de la distancia superficie pie-balón. Con contactos `pes2021_hit_data`,
+  `contactGapM` se mide pero no se rechaza por el umbral de malla P6M (la malla de plantilla no
+  es la de PES 2021); el caso de trap usa la altura de regla del balón (83/101 cm).
 - **`ballConstraint`**: `blendIn`/`blendOut` en segundos alrededor de cada contacto;
   `maxSnapDistance` en metros (el runtime limita el destino a esa distancia: si el desfase es
   mayor, degrada a steering correctivo y lo registra con `PES6_SKILL_DEBUG=1`);

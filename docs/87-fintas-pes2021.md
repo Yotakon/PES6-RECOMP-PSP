@@ -6,7 +6,7 @@
 > `blend`, `plant`, `settle`, `from`), las tablas privadas `.root/.ball/.foot` y los manifiestos
 > `SkillClipSpec` trabajan a **60 Hz**: los cuadros de PES 2021 se multiplican por 2
 > (p. ej. `feintrun_doubletouch_3_3_000_y0_in_in_ver21`: toques 10→17 a 30 Hz = 20→34 a 60 Hz).
-> Las claves `.mot` van a **15 Hz** en segundos (`motionFps=15`) y se interpolan a 60 Hz; la física
+> Las claves `.mot` van a **30 Hz** nativo en segundos (`motionFps=30`) y se interpolan a 60 Hz; la física
 > del balón (`0x140876360`, §12.2) integra a 1/60 s. En este documento lo marcado `(60 Hz)` ya está
 > convertido; las tablas de §12.1 son crudas de PES 2021 (30 Hz).
 

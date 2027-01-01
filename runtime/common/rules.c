@@ -877,7 +877,7 @@ static float rainbow_apex(float vy, int32_t speed, float dt, float drag) {
     return h;
 }
 
-/* The flick's body animation: a PSP motion (descriptor + 19-bone block at 15 keys/s) converted from the PES 2021 clip,
+/* The flick's body animation: a PSP motion (descriptor + 19-bone block at 30 keys/s) converted from the PES 2021 clip,
  * loaded from PES6_FLICK_MOTION into guest memory above user RAM. Each clip has a motion id of its own, one of the ids the
  * game leaves empty, for good: the replay keeps only the id and the frame of every step. The player is kept in the dash-dribble state, so the
  * game neither passes nor restarts it. Without the file only the ball flies. */
@@ -888,7 +888,7 @@ static float rainbow_apex(float vy, int32_t speed, float dt, float drag) {
 #define FLICK_RUN_MOTION   0x14u         /* the run he goes on with: a whole stride of 28 frames, feet swapped at 14 */
 /* Frame units: every runtime field below (last, exit, plant, settle, contact, touch, from, blend) is a 60 Hz clip
  * frame. Raw PES 2021 hit_data / Animation.bin values cited in comments are 30 Hz: multiply by 2 (e.g. raw hits
- * 10 and 17 of feintrun_doubletouch_3_3_000_y0_in_in_ver21 are touch/contact 34 here). .mot keys are 15 Hz seconds.
+ * 10 and 17 of feintrun_doubletouch_3_3_000_y0_in_in_ver21 are touch/contact 34 here). .mot keys are 30 Hz seconds.
  * One row per move. The arcoiris (PES 2021 feintrun_heellift_3_3, 29 frames at 30 Hz): out at clip frame 26 (30 Hz), past its blend_start
  * (19); he keeps the pace he came with until the support foot is planted (the clip's pivot, frame 6) and has the clip's
  * own pace 1.5 frames later (measured on PES 2021 footage: 8.5 m/s in, 4-5 m/s during the lift); ball lifted at clip
@@ -908,7 +908,7 @@ typedef struct {
     int lift;                            /* 1: the contact lifts the ball over him; 0: the game's touch only */
     uint32_t run_plain;                  /* frame of FLICK_RUN_MOTION he goes on at, unmirrored (mirrored: the other) */
     int state;                           /* 0 not tried, 1 loaded, -1 none */
-    struct { float t, adv, lat; } root[40]; int roots;
+    struct { float t, adv, lat; } root[80]; int roots;
     struct { float t, x, y, z; } ball[8]; int keys;
     struct { float f30, f60; int bone; float ox, oy, oz, rx, rz; } hit[8]; int hits;
     struct { float t, side, fwd; } foot[16]; int feet;
@@ -921,61 +921,61 @@ static flick_move g_moves[14] = {
     { .file = "arcoiris.mot", .env = "PES6_FLICK_MOTION", .addr = 0x0A000000u, .last = 58u, .exit = 52.0f, .plant = 12.0f,
       .settle = 15.0f, .contact = 30.0f, .touch = 30.0f, .lift = 1, .run_plain = 14u, .unit = FLICK_PITCH_ROOT,
       /* PES 2021 feintrun_heellift_3_3_000: hits 20 and 30, blend_start 38 */
-      .blend = 38.0f, .rest_x = -5.55629f, .rest_z = 41.66868f },
-    { .file = "doble_toque.mot", .env = "PES6_DOUBLETOUCH_MOTION", .addr = 0x0A010000u, .last = 64u, .exit = 62.0f,
+      .blend = 38.0f, .rest_x = -5.55420f, .rest_z = 41.60156f },
+    { .file = "doble_toque.mot", .env = "PES6_DOUBLETOUCH_MOTION", .addr = 0x0A010000u, .last = 84u, .exit = 62.0f,
       .from = 10.0f,                 /* PES 2021's pivot_start: the support foot is down, the other one swings */
       .plant = -2.0f, .settle = -1.0f, .contact = 34.0f, .touch = 34.0f, .pitch = 1, .lift = 0, .run_plain = 0u, .unit = FLICK_PITCH_ROOT,
-      .blend = 64.0f, .rest_x = 43.06155f, .rest_z = 243.81865f },
+      .blend = 64.0f, .rest_x = 43.01758f, .rest_z = 243.45703f },
     /* The croqueta under Technique 90: PES 2021 feint_doubletouch_0_3_000 (anim 995): hits 10 and 21, blend_start 36,
      * end_move_angle -1.44. Its game files hold no run clip without the skill, so it is the one at a jog too. */
-    { .file = "doble_toque_basico.mot", .env = "PES6_DOUBLETOUCH_BASIC_MOTION", .addr = 0x0A020000u, .last = 72u,
+    { .file = "doble_toque_basico.mot", .env = "PES6_DOUBLETOUCH_BASIC_MOTION", .addr = 0x0A020000u, .last = 92u,
       .exit = 70.0f, .plant = -2.0f, .settle = -1.0f, .contact = 42.0f, .touch = 42.0f, .pitch = 1, .lift = 0,
-      .run_plain = 0u, .unit = FLICK_PITCH_ROOT, .turn = -1.44086f, .blend = 72.0f, .rest_x = 54.90485f, .rest_z = 158.92495f },
+      .run_plain = 0u, .unit = FLICK_PITCH_ROOT, .turn = -1.44086f, .blend = 72.0f, .rest_x = 54.88281f, .rest_z = 158.88672f },
     /* The special one standing: PES 2021 feint_doubletouch_0_3_000_y0_in_in_ver21 (anim 9329): hits 10 and 18,
      * blend_start 32, end_move_angle -1.38. */
-    { .file = "doble_toque_parado.mot", .env = "PES6_DOUBLETOUCH_STAND_MOTION", .addr = 0x0A080000u, .last = 64u,
+    { .file = "doble_toque_parado.mot", .env = "PES6_DOUBLETOUCH_STAND_MOTION", .addr = 0x0A080000u, .last = 84u,
       .exit = 62.0f, .plant = -2.0f, .settle = -1.0f, .contact = 36.0f, .touch = 36.0f, .pitch = 1, .lift = 0,
-      .run_plain = 0u, .unit = FLICK_PITCH_ROOT, .turn = -1.37516f, .blend = 64.0f, .rest_x = 64.28254f, .rest_z = 188.62764f },
-    { .file = "doble_toque_salto.mot", .env = "PES6_DOUBLETOUCH_STEP_MOTION", .addr = 0x0A030000u, .last = 76u, .exit = 74.0f,
+      .run_plain = 0u, .unit = FLICK_PITCH_ROOT, .turn = -1.37516f, .blend = 64.0f, .rest_x = 64.25781f, .rest_z = 188.57422f },
+    { .file = "doble_toque_salto.mot", .env = "PES6_DOUBLETOUCH_STEP_MOTION", .addr = 0x0A030000u, .last = 94u, .exit = 74.0f,
       .plant = -2.0f, .settle = -1.0f, .contact = 44.0f, .touch = 44.0f, .pitch = 1, .lift = 0, .run_plain = 0u, .unit = FLICK_PITCH_ROOT,
-      .blend = 74.0f, .rest_x = 53.45135f, .rest_z = 153.48982f },
+      .blend = 74.0f, .rest_x = 53.51562f, .rest_z = 153.46680f },
     /* The same at a jog: PES 2021 feintrun_doubletouch_3_3_000_sole (anim 5734): hits 10 and 20, blend_start 33. */
-    { .file = "doble_toque_salto_trote.mot", .env = "PES6_DOUBLETOUCH_STEP_RUN_MOTION", .addr = 0x0A070000u, .last = 68u,
+    { .file = "doble_toque_salto_trote.mot", .env = "PES6_DOUBLETOUCH_STEP_RUN_MOTION", .addr = 0x0A070000u, .last = 86u,
       .exit = 66.0f, .plant = -2.0f, .settle = -1.0f, .contact = 40.0f, .touch = 40.0f, .pitch = 1, .lift = 0,
-      .run_plain = 0u, .unit = FLICK_PITCH_ROOT, .blend = 66.0f, .rest_x = 59.78448f, .rest_z = 172.48047f },
+      .run_plain = 0u, .unit = FLICK_PITCH_ROOT, .blend = 66.0f, .rest_x = 59.76562f, .rest_z = 172.46094f },
     /* Standing variants take the clip's travel from frame 0 (plant before it): the run-in pace is the running one's. */
     /* The arcoiris standing (PES 2021 commands 5B/5C and 7F/80, speed class 0): last = end_frame, contact = last hit,
      * plant = pivot start, out at blend_start, turn = end_move_angle; x2 for 1/60 s. */
     { .file = "arcoiris_parado.mot", .env = "PES6_FLICK_STAND_MOTION", .addr = 0x0A040000u, .last = 64u, .exit = 44.0f,
       .plant = -2.0f, .settle = -1.0f, .contact = 34.0f, .touch = 34.0f, .lift = 1, .run_plain = 14u, .unit = FLICK_PITCH_ROOT,
-      .turn = -0.11884f, .blend = 44.0f, .rest_x = -5.39883f, .rest_z = 41.87765f },
+      .turn = -0.11884f, .blend = 44.0f, .rest_x = -5.31820f, .rest_z = 42.15495f },
     { .file = "arcoiris_flick.mot", .env = "PES6_FLICK_RAINBOW_MOTION", .addr = 0x0A050000u, .last = 92u, .exit = 56.0f,
       .plant = -2.0f, .settle = -1.0f, .contact = 28.0f, .touch = 28.0f, .lift = 1, .run_plain = 14u, .unit = FLICK_PITCH_ROOT,
       .turn = -14.42f,               /* sign as its .root goes: towards -side */
-      .blend = 56.0f, .rest_x = -64.16739f, .rest_z = 69.54586f },
+      .blend = 56.0f, .rest_x = -64.13574f, .rest_z = 69.50684f },
     { .file = "arcoiris_atras.mot", .env = "PES6_FLICK_BACK_MOTION", .addr = 0x0A060000u, .last = 132u, .exit = 112.0f,
       .plant = -2.0f, .settle = -1.0f, .contact = 50.0f, .touch = 50.0f, .lift = 1, .run_plain = 14u, .unit = FLICK_PITCH_ROOT,
       .turn = 175.11853f,           /* sign as its .root goes: towards +side */
-      .blend = 112.0f, .rest_x = 47.26053f, .rest_z = -189.67653f },
+      .blend = 112.0f, .rest_x = 47.18628f, .rest_z = -189.35547f },
     /* The nutmeg, PES 2021 command 0x10, types 0F/10: feint_nutmeg_0_4_000 (anim 972, standing) and
      * feintrun_nutmeg_3_4_000 (anim 982): one hit at 10, blend_start 29, end_move_angle -9.05 and -15.52. */
-    { .file = "tunel_parado.mot", .env = "PES6_NUTMEG_STAND_MOTION", .addr = 0x0A090000u, .last = 60u, .exit = 58.0f,
+    { .file = "tunel_parado.mot", .env = "PES6_NUTMEG_STAND_MOTION", .addr = 0x0A090000u, .last = 78u, .exit = 58.0f,
       .plant = -2.0f, .settle = -1.0f, .contact = 20.0f, .touch = 20.0f, .pitch = 1, .lift = 0, .run_plain = 0u,
-      .unit = FLICK_PITCH_ROOT, .turn = -9.05457f, .blend = 58.0f, .rest_x = 78.36281f, .rest_z = 236.09029f },
-    { .file = "tunel_trote.mot", .env = "PES6_NUTMEG_RUN_MOTION", .addr = 0x0A0A0000u, .last = 60u, .exit = 58.0f,
+      .unit = FLICK_PITCH_ROOT, .turn = -9.05457f, .blend = 58.0f, .rest_x = 78.32031f, .rest_z = 236.03516f },
+    { .file = "tunel_trote.mot", .env = "PES6_NUTMEG_RUN_MOTION", .addr = 0x0A0A0000u, .last = 78u, .exit = 58.0f,
       .plant = -2.0f, .settle = -1.0f, .contact = 20.0f, .touch = 20.0f, .pitch = 1, .lift = 0, .run_plain = 0u,
-      .unit = FLICK_PITCH_ROOT, .turn = -15.51748f, .blend = 58.0f, .rest_x = 39.49099f, .rest_z = 244.29194f },
+      .unit = FLICK_PITCH_ROOT, .turn = -15.51748f, .blend = 58.0f, .rest_x = 39.47754f, .rest_z = 244.23828f },
     /* The reception feints (the user's rules, docs/87): PES 2021 feint_trap_lift_0_0_000 sidemid_y0_toe (anim 8000),
      * y5_breast (7759), y4_thigh (7765) and feint_chapeau_meialua_0_3_180_sidenear_y4; one hit at 10 each. */
-    { .file = "control_pie.mot", .env = "PES6_TRAP_LOW_MOTION", .addr = 0x0A0B0000u, .last = 34u, .exit = 32.0f,
+    { .file = "control_pie.mot", .env = "PES6_TRAP_LOW_MOTION", .addr = 0x0A0B0000u, .last = 52u, .exit = 32.0f,
       .plant = -2.0f, .settle = -1.0f, .contact = 20.0f, .touch = 20.0f, .pitch = 1, .lift = 0, .run_plain = 0u,
-      .unit = FLICK_PITCH_ROOT, .turn = 92.43438f, .blend = 32.0f },
-    { .file = "control_rodilla.mot", .env = "PES6_TRAP_KNEE_MOTION", .addr = 0x0A0D0000u, .last = 42u, .exit = 40.0f,
+      .unit = FLICK_PITCH_ROOT, .turn = 92.43438f, .blend = 32.0f, .rest_x = -21.47217f, .rest_z = -8.21609f },
+    { .file = "control_rodilla.mot", .env = "PES6_TRAP_KNEE_MOTION", .addr = 0x0A0D0000u, .last = 60u, .exit = 40.0f,
       .plant = -2.0f, .settle = -1.0f, .contact = 20.0f, .touch = 20.0f, .pitch = 1, .lift = 0, .run_plain = 0u,
-      .unit = FLICK_PITCH_ROOT, .turn = 155.41657f, .blend = 40.0f },
-    { .file = "sombrero_recibido.mot", .env = "PES6_TRAP_OVER_MOTION", .addr = 0x0A0E0000u, .last = 82u, .exit = 80.0f,
+      .unit = FLICK_PITCH_ROOT, .turn = 155.41657f, .blend = 40.0f, .rest_x = 18.13965f, .rest_z = -8.14209f },
+    { .file = "sombrero_recibido.mot", .env = "PES6_TRAP_OVER_MOTION", .addr = 0x0A0E0000u, .last = 100u, .exit = 80.0f,
       .plant = -2.0f, .settle = -1.0f, .contact = 20.0f, .touch = 20.0f, .pitch = 1, .lift = 0, .run_plain = 0u,
-      .unit = FLICK_PITCH_ROOT, .turn = -159.4751f, .blend = 80.0f },
+      .unit = FLICK_PITCH_ROOT, .turn = -159.4751f, .blend = 80.0f, .rest_x = 126.91345f, .rest_z = -205.29785f },
 };
 enum { FLICK_ARCOIRIS, FLICK_DOUBLETOUCH, FLICK_DOUBLETOUCH_BASIC, FLICK_DOUBLETOUCH_STAND,
        FLICK_DOUBLETOUCH_STEP, FLICK_DOUBLETOUCH_STEP_RUN,
@@ -1162,7 +1162,7 @@ static int flick_motion_load(flick_move *m) {
             while (tb && m->feet < 16 && fscanf(tb, "%f %f %f", &m->foot[m->feet].t, &m->foot[m->feet].side,
                                                 &m->foot[m->feet].fwd) == 3) m->feet++;
             if (tb) fclose(tb);
-            /* hit_data de PES 2021 (.hit): frame_30 frame_60 bone_id ox oy oz root_fin_x root_fin_z (m) */
+            /* hit_data de PES 2021 (.hit): frame_30 frame_60 bone_id ox oy oz root_fin_x root_fin_z (offset local P6M en m) */
             snprintf(table, sizeof table, "%s.hit", path);
             tb = fopen(table, "r");
             if (tb) {
@@ -1181,7 +1181,7 @@ static int flick_motion_load(flick_move *m) {
             }
             snprintf(table, sizeof table, "%s.root", path);
             tb = fopen(table, "r");
-            while (tb && m->roots < 40 && fscanf(tb, "%f %f %f", &m->root[m->roots].t, &m->root[m->roots].adv,
+            while (tb && m->roots < 80 && fscanf(tb, "%f %f %f", &m->root[m->roots].t, &m->root[m->roots].adv,
                                                  &m->root[m->roots].lat) == 3) m->roots++;
             if (tb) fclose(tb);
             int c, n = 0;
@@ -1322,13 +1322,13 @@ static void flick_pose_build(void) {
      * last pose again (+0x4D off and the buffer's motion forgotten, 0x088E4F84..90) with its root turned back. */
     const flick_move *from = now >= clips && was < clips && was != FLICK_ARCOIRIS && fabsf(g_moves[was].turn) > 90.0f
                              ? &g_moves[was] : NULL;
-    uint8_t kept[40][20], snapshot = 0;
+    static uint8_t kept[80][20]; uint8_t snapshot = 0;
     unsigned keys = 0;
     if (from) {
         const uint32_t obj = psp_read32(psp_read32(an) + 16u);
         const uint32_t buf = psp_read32(psp_read32(obj + 12u) + 4u + (psp_read8(obj + 9u) == 0 ? 8u : 0u));
-        if (psp_read32(buf + 4u) == from->addr + 0x1Cu && from->last / 4.0f < 40.0f) {
-            keys = (unsigned)(from->last / 4.0f) + 1u;
+        if (psp_read32(buf + 4u) == from->addr + 0x1Cu && from->last / 2.0f < 80.0f) {
+            keys = (unsigned)(from->last / 2.0f) + 1u;
             snapshot = psp_read8(an + 0x4Du);
             psp_write8(an + 0x4Du, 0);
             psp_write32(buf + 4u, 0);
@@ -1712,7 +1712,7 @@ static int flick_ankles(float out[2][3]) {
     }
     return 1;
 }
-/* Posicion del balon para un toque hit_data: tobillo/rotacion vivos de t1_12/13 + offset local (m). */
+/* Posicion del balon para un toque hit_data: tobillo/rotacion vivos de t1_12/13 + offset local P6M (m). */
 static int flick_hit_at(const flick_move *mv, int idx, float out[3]) {
     float m[2][16];
     if (!flick_feet_raw(m) || idx < 0 || idx >= mv->hits) return 0;

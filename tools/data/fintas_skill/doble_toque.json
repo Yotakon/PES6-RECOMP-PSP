@@ -1,13 +1,13 @@
 {
  "id": "doble_toque",
  "clip": "doble_toque.mot",
- "duration": 1.0667,
+ "duration": 1.4,
  "fps": 60,
- "motionFps": 15,
+ "motionFps": 30,
  "rootMotionMode": "code_assisted",
  "source": {
   "mot": "doble_toque.mot",
-  "last": 64,
+  "last": 84,
   "exit": 62,
   "contact": 34,
   "from": 10,
@@ -16,38 +16,39 @@
   "pitch": true,
   "lift": false
  },
+ "contactSource": "pes2021_hit_data",
  "contacts": [
   {
-   "time": 0.45,
-   "frame": 27,
+   "time": 0.3333,
+   "frame": 20,
    "foot": "R",
    "bone": "t1_12",
    "type": "feint_touch",
    "impulse": [
-    1.143,
-    -0.538,
-    5.281
+    2.895,
+    -0.787,
+    5.308
    ],
    "spin": 12.566,
-   "radiusOffset": -0.1064,
-   "footSpeed": 5.43,
-   "gapSource": "offline_mot_rig"
+   "radiusOffset": -0.0538,
+   "footSpeed": 6.097,
+   "gapSource": "pes2021_hit_data"
   },
   {
-   "time": 0.6833,
-   "frame": 41,
-   "foot": "R",
-   "bone": "t1_12",
+   "time": 0.5667,
+   "frame": 34,
+   "foot": "L",
+   "bone": "t1_13",
    "type": "exit_touch",
    "impulse": [
-    -2.247,
-    0.594,
-    4.623
+    1.758,
+    -0.194,
+    5.535
    ],
    "spin": 12.566,
-   "radiusOffset": -0.0902,
-   "footSpeed": 5.174,
-   "gapSource": "offline_mot_rig"
+   "radiusOffset": 0.0336,
+   "footSpeed": 5.811,
+   "gapSource": "pes2021_hit_data"
   }
  ],
  "ballConstraint": {
@@ -91,16 +92,16 @@
  "footLocks": [
   {
    "foot": "L",
-   "startTime": 0.35,
-   "endTime": 0.55,
+   "startTime": 0.1167,
+   "endTime": 0.2833,
    "lockXZ": true,
    "lockY": false,
    "maxAllowedSlip": 0.03
   },
   {
-   "foot": "L",
-   "startTime": 0.5833,
-   "endTime": 0.7833,
+   "foot": "R",
+   "startTime": 0.4667,
+   "endTime": 0.6,
    "lockXZ": true,
    "lockY": false,
    "maxAllowedSlip": 0.03
@@ -112,30 +113,30 @@
   "blendTime": 0.08
  },
  "metrics": {
-  "contactGapM": 0.1064,
-  "minGapM": -0.1064,
-  "baselineFootSlipXZ": 0.0,
-  "baselineFootSlipY": 0.0,
-  "newFootSlipXZ": 0.0,
-  "newFootSlipY": 0.0,
-  "ballSpeedJumpMps": 13.648,
-  "exitVelocityError": 0.0001,
+  "contactGapM": 0.0538,
+  "minGapM": -0.0987,
+  "baselineFootSlipXZ": 0.1446,
+  "baselineFootSlipY": 0.0398,
+  "newFootSlipXZ": 0.0116,
+  "newFootSlipY": 0.0032,
+  "ballSpeedJumpMps": 6.995,
+  "exitVelocityError": 0.0,
   "maxSnapDistance": 0.22
  },
  "footLocksDebug": [
   {
    "foot": "L",
-   "startTime": 0.35,
-   "endTime": 0.55,
-   "baselineSlipXZ": 0.0,
-   "baselineSlipY": 0.0
+   "startTime": 0.1167,
+   "endTime": 0.2833,
+   "baselineSlipXZ": 0.1446,
+   "baselineSlipY": 0.029
   },
   {
-   "foot": "L",
-   "startTime": 0.5833,
-   "endTime": 0.7833,
-   "baselineSlipXZ": 0.0,
-   "baselineSlipY": 0.0
+   "foot": "R",
+   "startTime": 0.4667,
+   "endTime": 0.6,
+   "baselineSlipXZ": 0.1126,
+   "baselineSlipY": 0.0398
   }
  ]
 }

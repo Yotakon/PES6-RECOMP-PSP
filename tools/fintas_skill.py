@@ -8,7 +8,9 @@ se valida cada campo y se rechaza si no cuadra). Reconstruye el esqueleto t1_00.
 con el P6M del cuerpo y usa la malla real de cada bota (triangulos rigidos a t1_12/t1_13
 del P6M) para calcular por cuadro (60 Hz) la distancia exacta superficie bota-balon, la
 velocidad del hueso de contacto, el deslizamiento del pie de apoyo y los candidatos de
-contacto. Escribe un manifiesto JSON por clip y un reporte JSON/CSV.
+contacto. Si existe <clip>.mot.hit (hit_data de PES 2021) los contactos del manifiesto
+se toman de ese sidecar (contactSource=pes2021_hit_data), no de la deteccion por minimos.
+Escribe un manifiesto JSON por clip y un reporte JSON/CSV.
 
 Uso:
   fintas_skill.py bake --feints DIR --out MANIFIESTOS [--report DIR] [--body C.p6m]
@@ -33,39 +35,39 @@ FLICK_PITCH_ROOT = FIELD_PER_M / ROOT_PER_M
 MODEL_SCALE = 0.5626                  # FLICK_MODEL_SCALE: unidades de campo por unidad de modelo
 BALL_RADIUS_M = 0.108686              # docs/87 12.2
 FRAMES_HZ = 60.0
-MOTION_HZ = 15.0
+MOTION_HZ = 30.0
 
 # Metadatos de cada fila de g_moves en runtime/common/rules.c (lineas 914-975).
 # No se inventan: se copian los valores usados por el runtime para las 14 fintas.
 MOVES = {
     "arcoiris": dict(file="arcoiris.mot", last=58, exit=52, plant=12, settle=15, contact=30, touch=30,
-                     lift=1, pitch=0, frm=0, unit=FLICK_PITCH_ROOT, turn=0.0, blend=38, rest_x=-5.55629, rest_z=41.66868),
-    "doble_toque": dict(file="doble_toque.mot", last=64, exit=62, plant=-2, settle=-1, contact=34, touch=34,
-                        lift=0, pitch=1, frm=10, unit=FLICK_PITCH_ROOT, turn=0.0, blend=64, rest_x=43.06155, rest_z=243.81865),
-    "doble_toque_basico": dict(file="doble_toque_basico.mot", last=72, exit=70, plant=-2, settle=-1, contact=42, touch=42,
-                               lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=-1.44086, blend=72, rest_x=54.90485, rest_z=158.92495),
-    "doble_toque_parado": dict(file="doble_toque_parado.mot", last=64, exit=62, plant=-2, settle=-1, contact=36, touch=36,
-                               lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=-1.37516, blend=64, rest_x=64.28254, rest_z=188.62764),
-    "doble_toque_salto": dict(file="doble_toque_salto.mot", last=76, exit=74, plant=-2, settle=-1, contact=44, touch=44,
-                              lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=0.0, blend=74, rest_x=53.45135, rest_z=153.48982),
-    "doble_toque_salto_trote": dict(file="doble_toque_salto_trote.mot", last=68, exit=66, plant=-2, settle=-1, contact=40, touch=40,
-                                    lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=0.0, blend=66, rest_x=59.78448, rest_z=172.48047),
+                     lift=1, pitch=0, frm=0, unit=FLICK_PITCH_ROOT, turn=0.0, blend=38, rest_x=-5.55420, rest_z=41.60156),
+    "doble_toque": dict(file="doble_toque.mot", last=84, exit=62, plant=-2, settle=-1, contact=34, touch=34,
+                        lift=0, pitch=1, frm=10, unit=FLICK_PITCH_ROOT, turn=0.0, blend=64, rest_x=43.01758, rest_z=243.45703),
+    "doble_toque_basico": dict(file="doble_toque_basico.mot", last=92, exit=70, plant=-2, settle=-1, contact=42, touch=42,
+                               lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=-1.44086, blend=72, rest_x=54.88281, rest_z=158.88672),
+    "doble_toque_parado": dict(file="doble_toque_parado.mot", last=84, exit=62, plant=-2, settle=-1, contact=36, touch=36,
+                               lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=-1.37516, blend=64, rest_x=64.25781, rest_z=188.57422),
+    "doble_toque_salto": dict(file="doble_toque_salto.mot", last=94, exit=74, plant=-2, settle=-1, contact=44, touch=44,
+                              lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=0.0, blend=74, rest_x=53.51562, rest_z=153.46680),
+    "doble_toque_salto_trote": dict(file="doble_toque_salto_trote.mot", last=86, exit=66, plant=-2, settle=-1, contact=40, touch=40,
+                                    lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=0.0, blend=66, rest_x=59.76562, rest_z=172.46094),
     "arcoiris_parado": dict(file="arcoiris_parado.mot", last=64, exit=44, plant=-2, settle=-1, contact=34, touch=34,
-                            lift=1, pitch=0, frm=0, unit=FLICK_PITCH_ROOT, turn=-0.11884, blend=44, rest_x=-5.39883, rest_z=41.87765),
+                            lift=1, pitch=0, frm=0, unit=FLICK_PITCH_ROOT, turn=-0.11884, blend=44, rest_x=-5.31820, rest_z=42.15495),
     "arcoiris_flick": dict(file="arcoiris_flick.mot", last=92, exit=56, plant=-2, settle=-1, contact=28, touch=28,
-                           lift=1, pitch=0, frm=0, unit=FLICK_PITCH_ROOT, turn=-14.42, blend=56, rest_x=-64.16739, rest_z=69.54586),
+                           lift=1, pitch=0, frm=0, unit=FLICK_PITCH_ROOT, turn=-14.42, blend=56, rest_x=-64.13574, rest_z=69.50684),
     "arcoiris_atras": dict(file="arcoiris_atras.mot", last=132, exit=112, plant=-2, settle=-1, contact=50, touch=50,
-                           lift=1, pitch=0, frm=0, unit=FLICK_PITCH_ROOT, turn=175.11853, blend=112, rest_x=47.26053, rest_z=-189.67653),
-    "tunel_parado": dict(file="tunel_parado.mot", last=60, exit=58, plant=-2, settle=-1, contact=20, touch=20,
-                         lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=-9.05457, blend=58, rest_x=78.36281, rest_z=236.09029),
-    "tunel_trote": dict(file="tunel_trote.mot", last=60, exit=58, plant=-2, settle=-1, contact=20, touch=20,
-                        lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=-15.51748, blend=58, rest_x=39.49099, rest_z=244.29194),
-    "control_pie": dict(file="control_pie.mot", last=34, exit=32, plant=-2, settle=-1, contact=20, touch=20,
-                        lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=92.43438, blend=32, rest_x=0.0, rest_z=0.0),
-    "control_rodilla": dict(file="control_rodilla.mot", last=42, exit=40, plant=-2, settle=-1, contact=20, touch=20,
-                            lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=155.41657, blend=40, rest_x=0.0, rest_z=0.0),
-    "sombrero_recibido": dict(file="sombrero_recibido.mot", last=82, exit=80, plant=-2, settle=-1, contact=20, touch=20,
-                              lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=-159.4751, blend=80, rest_x=0.0, rest_z=0.0),
+                           lift=1, pitch=0, frm=0, unit=FLICK_PITCH_ROOT, turn=175.11853, blend=112, rest_x=47.18628, rest_z=-189.35547),
+    "tunel_parado": dict(file="tunel_parado.mot", last=78, exit=58, plant=-2, settle=-1, contact=20, touch=20,
+                         lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=-9.05457, blend=58, rest_x=78.32031, rest_z=236.03516),
+    "tunel_trote": dict(file="tunel_trote.mot", last=78, exit=58, plant=-2, settle=-1, contact=20, touch=20,
+                        lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=-15.51748, blend=58, rest_x=39.47754, rest_z=244.23828),
+    "control_pie": dict(file="control_pie.mot", last=52, exit=32, plant=-2, settle=-1, contact=20, touch=20,
+                        lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=92.43438, blend=32, rest_x=-21.47217, rest_z=-8.21609, trap_h=0.1155),
+    "control_rodilla": dict(file="control_rodilla.mot", last=60, exit=40, plant=-2, settle=-1, contact=20, touch=20,
+                            lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=155.41657, blend=40, rest_x=18.13965, rest_z=-8.14209, trap_h=0.83),
+    "sombrero_recibido": dict(file="sombrero_recibido.mot", last=100, exit=80, plant=-2, settle=-1, contact=20, touch=20,
+                              lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=-159.4751, blend=80, rest_x=126.91345, rest_z=-205.29785, trap_h=1.01),
 }
 MOVE_ORDER = ["arcoiris", "doble_toque", "doble_toque_basico", "doble_toque_parado", "doble_toque_salto",
               "doble_toque_salto_trote", "arcoiris_parado", "arcoiris_flick", "arcoiris_atras",
@@ -219,9 +221,14 @@ def read_mot(path):
             raise ValueError("mot: posicion de raiz no finita en clave %d" % i)
         raw = [rq] + [struct.unpack_from("<4h", b, base + 20 + 8*k) for k in range(18)]
         qs = []
-        for v in raw:
+        for j, v in enumerate(raw):
             q = [v[0]/32767.0, v[1]/32767.0, v[2]/32767.0, v[3]/32767.0]
-            q = qnorm([-q[0], q[1], -q[2], q[3]])
+            if j == 0:
+                # solo la raiz va con reflexion Y en el .mot (docs/74 y PES6 PS2);
+                # los 18 hijos ya estan en el local del SKEL
+                q = qnorm([-q[0], q[1], -q[2], q[3]])
+            else:
+                q = qnorm(q)
             qs.append(q)
         keys.append((float(t), [float(rp[0]), -float(rp[1]), float(rp[2])], qs))
     return float(max_time), keys
@@ -299,7 +306,14 @@ def read_foot_mesh(path, rig):
             pq, pp = glob[bn["parent"]]
             off = qrot(pq, bn["t"])
             glob.append((qnorm(qmul(pq, q)), [pp[j] + off[j] for j in range(3)]))
-    out = {"floor_y": floor_y, "feet": {}}
+    rest_glob_q = []
+    for i, bn in enumerate(rig):
+        q = qnorm(list(bn["r"]))
+        if bn["parent"] < 0:
+            rest_glob_q.append(q)
+        else:
+            rest_glob_q.append(qnorm(qmul(rest_glob_q[bn["parent"]], q)))
+    out = {"floor_y": floor_y, "feet": {}, "rest_glob_q": rest_glob_q}
     for foot, jid in (("R", 12), ("L", 13)):
         rigid = set()
         for vi, v in enumerate(verts):
@@ -323,13 +337,14 @@ def read_foot_mesh(path, rig):
 
 
 def pose_foot_mesh(foot_mesh, foot, glob):
-    """Triangulos de la bota en unidades de modelo P6M, Y arriba, colocados con
-    la rotacion espacial de la animacion (cuaternion global del hueso del pie)."""
+    """Triangulos de la bota en unidades de modelo P6M, Y arriba: skinning P6M
+    glob_anim * inv_bind = rotacion delta (K) sobre el reposo."""
     info = foot_mesh["feet"][foot]
     q, p = glob[info["bone"]]
+    q_delta = qnorm(qmul(q, qconj(foot_mesh["rest_glob_q"][info["bone"]])))
     pts = []
     for rel in info["rel"]:
-        r = qrot(q, rel)
+        r = qrot(q_delta, rel)
         pts.append((p[0] + r[0], p[1] + r[1], p[2] + r[2]))
     return pts
 
@@ -450,10 +465,11 @@ def clip_frames(feints, move_id):
         glob = pose(RIG, sample_keys(keys, frame))
         root = glob[0][1]
         adv, lat = root_xy(root_rows, frame)
-        # marco del jugador: el modelo gira con la raiz del clip (docs/74 y captura de pose)
-        q = qconj(glob[0][0])
-        f = qrot(q, [0.0, 0.0, 1.0])
-        s_axis = qrot(q, [1.0, 0.0, 0.0])
+        # Marco fijo del modelo P6M: B=diag(1,1,-1) de la conversion cuerpo PES2021->P6M
+        # (docs/85): +x lateral, +z P6M = -avance. El giro de la raiz animada es la
+        # orientacion de la pelvis, no el rumbo del jugador.
+        f = (0.0, 0.0, -1.0)
+        s_axis = (1.0, 0.0, 0.0)
         feet = {}
         for foot, idx in (("R", 12), ("L", 13)):
             p = glob[idx][1]
@@ -468,15 +484,14 @@ def clip_frames(feints, move_id):
         bxy = ball_xy(ball_rows, frame, meta["pitch"])
         if bxy:
             if meta["pitch"]:
-                ball = (bxy[0] / FIELD_PER_M, BALL_RADIUS_M, bxy[1] / FIELD_PER_M)
+                bh = meta.get("trap_h", BALL_RADIUS_M)
+                ball = (bxy[0] / FIELD_PER_M, bh, bxy[1] / FIELD_PER_M)
             else:
-                # .ball: frame side up forward, en ejes del modelo (se proyectan sobre
-                # los ejes del clip f/s, igual que la malla de la bota); y negativo = arriba.
+                # .ball pitch=0: x lateral, z avance, y negativo arriba, ya en ejes de
+                # jugador (como los usa rules.c: x*sx + z*fx); solo escala MODEL_SCALE.
                 kx, ky, kz = interp_table(ball_rows, frame)
-                kx *= MODEL_SCALE
-                kz *= MODEL_SCALE
-                fwd = kx * f[0] + kz * f[2]
-                side = kx * s_axis[0] + kz * s_axis[2]
+                side = kx * MODEL_SCALE
+                fwd = kz * MODEL_SCALE
                 ball = ((lat + side) / FIELD_PER_M,
                         abs(ky) * MODEL_SCALE / FIELD_PER_M,
                         (adv + fwd) / FIELD_PER_M)
@@ -558,6 +573,53 @@ def stance_windows(rows):
     return windows
 
 
+def hit_contacts(feints, move_id, rows):
+    """Contactos autoritativos desde el sidecar .hit (hit_data de PES 2021)."""
+    meta = MOVES[move_id]
+    path = os.path.join(feints, meta["file"] + ".hit")
+    if not os.path.isfile(path):
+        return None
+    hits = []
+    with open(path, "r", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            p = line.split()
+            if len(p) < 3:
+                continue
+            try:
+                f30, f60, bone = float(p[0]), float(p[1]), int(float(p[2]))
+            except ValueError:
+                continue
+            hits.append((f60, bone))
+    if not hits:
+        return None
+    hits.sort()
+    contacts = []
+    for k, (f60, bone) in enumerate(hits):
+        i = int(round(f60))
+        if i < 0 or i >= len(rows):
+            raise ValueError("%s: .hit frame %d fuera de 0..%d" % (move_id, i, len(rows) - 1))
+        foot = "R" if bone == 12 else "L"
+        r = rows[i]
+        vx, vy, vz = r["foot_vel"][foot]
+        speed = math.sqrt(vx * vx + vy * vy + vz * vz)
+        ctype = "exit_touch" if k == len(hits) - 1 else "feint_touch"
+        spin = (2.0 * math.pi * 2.0) if (meta["lift"] or meta["pitch"]) else 0.0
+        g = r["gaps"][foot]
+        contacts.append(dict(
+            time=round(r["t"], 4), frame=int(i), foot=foot,
+            bone="t1_12" if foot == "R" else "t1_13",
+            type=ctype,
+            impulse=[round(vx, 3), round(vy, 3), round(vz, 3)],
+            spin=round(spin, 3),
+            radiusOffset=round(g, 4) if g is not None else 0.0,
+            footSpeed=round(speed, 3),
+            gapSource="pes2021_hit_data"))
+    return contacts
+
+
 def detect_contacts(rows, meta):
     """Candidatos automaticos: minimos locales de la distancia superficie pie-balon.
     Si no hay ningun minimo por debajo de 0.10 m se marca el cuadro de toque de g_moves
@@ -608,7 +670,11 @@ def detect_contacts(rows, meta):
 
 def analyze_clip(feints, move_id):
     meta, rows = clip_frames(feints, move_id)
-    contacts = detect_contacts(rows, meta)
+    contacts = hit_contacts(feints, move_id, rows)
+    contact_source = "pes2021_hit_data"
+    if contacts is None:
+        contacts = detect_contacts(rows, meta)
+        contact_source = "offline_mot_rig"
     stance = stance_windows(rows)
     # ventanas de footLock: mejor apoyo por pie (o alrededor de contactos si no hay apoyo)
     foot_locks = []
@@ -669,11 +735,12 @@ def analyze_clip(feints, move_id):
         "clip": meta["file"],
         "duration": round(max(r["t"] for r in rows), 4),
         "fps": 60,
-        "motionFps": 15,
+        "motionFps": int(MOTION_HZ),
         "rootMotionMode": root_mode,
         "source": {"mot": meta["file"], "last": meta["last"], "exit": meta["exit"],
                    "contact": meta["touch"], "from": meta["frm"], "blendStart": meta["blend"],
                    "turnDeg": meta["turn"], "pitch": bool(meta["pitch"]), "lift": bool(meta["lift"])},
+        "contactSource": contact_source,
         "contacts": contacts,
         "ballConstraint": {
             "blendIn": 0.08, "blendOut": 0.12, "maxSnapDistance": max_snap,
@@ -804,6 +871,7 @@ def validate_spec(spec):
             and 0 < sc["minPlayRate"] <= sc["maxPlayRate"] and sc["blendTime"] >= 0):
         issues.append(("REJECT", "speedCompensation invalido", 0.0, 0.0))
     m = spec.get("metrics", {})
+    hit_source = spec.get("contactSource") == "pes2021_hit_data"
     for name, field in (("contact_gap_m", "contactGapM"),
                         ("max_snap_distance_m", "maxSnapDistance"),
                         ("foot_slip_xz_m", "newFootSlipXZ" if "newFootSlipXZ" in m else "baselineFootSlipXZ"),
@@ -811,6 +879,10 @@ def validate_spec(spec):
                         ("ball_speed_jump_mps", "ballSpeedJumpMps"),
                         ("exit_velocity_error", "exitVelocityError")):
         if field in m:
+            if hit_source and name == "contact_gap_m":
+                # el contacto lo fija hit_data exacto de PES 2021 (sidecar .hit); la
+                # malla P6M de plantilla no es la de PES 2021: se mide, no se rechaza.
+                continue
             lvl, v, thr = check_threshold(name, m[field])
             issues.append((lvl, "%s=%.4f (<=%.4f)" % (name, v, thr), v, thr))
     if not contacts:

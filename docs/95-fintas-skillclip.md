@@ -14,7 +14,7 @@
   (`docs/data/pes2021_fintas_balon.json`: `cuadro`, `cuadros`, `blend_start`) están a 30 Hz;
   el runtime (`g_moves`: `last`, `exit`, `contact`, `touch`, `blend`), las tablas privadas
   `.root/.ball/.foot` y los manifiestos SkillClipSpec están a 60 Hz (factor 2). Las claves
-  `.mot` van a 15 Hz en segundos (`motionFps=15`). docs/87 queda etiquetado por unidad y con
+  `.mot` van a 30 Hz en segundos (`motionFps=30`; densas, desde el 01/01/2027). docs/87 queda etiquetado por unidad y con
   el título corregido a `# 87`; el horneador usa los cuadros de `g_moves` (60 Hz) y detecta
   los toques por mínimos locales de distancia pie-balón.
   Las tablas `.mot/.root/.ball/.foot` son privadas (no están en el repo; se leen de
@@ -171,8 +171,9 @@ prueba en dispositivo Android (el overlay solo se dibuja con debug activo).
   `radiusOffset`), `ballConstraint` (`blendIn`, `blendOut`, `maxSnapDistance`,
   `positionalWeightCurve`, `rotationalWeightCurve`, `preserveSpin`), `footLocks[]` (`foot`,
   `startTime`, `endTime`, `lockXZ`, `lockY`, `maxAllowedSlip`) y `speedCompensation`
-  (`minPlayRate`, `maxPlayRate`, `blendTime`). Extras horneados: `motionFps` (15), `source`,
-  `metrics`, `footSpeed`/`frame`/`gapSource` y `footLocksDebug`.
+  (`minPlayRate`, `maxPlayRate`, `blendTime`). Extras horneados: `motionFps` (30), `source`, `contactSource`,
+  `metrics`, `footSpeed`/`frame`/`gapSource` y `footLocksDebug`; `contactSource` (`pes2021_hit_data`
+u `offline_mot_rig`) indica si los contactos vienen del sidecar `.hit`.
 - `tools/fintas_skill.py validate` valida ahora el esquema completo: tipos, finitud, contactos
   en orden y coherencia pie-hueso, curvas en [0,1], ventanas de `footLocks`, rangos de
   `speedCompensation`/`ballConstraint` y coherencia de `exitVelocityError`; los 14
@@ -381,3 +382,52 @@ y `dt18_all.cpk` (constant_match.bin), extraidos en carpeta temporal con `tools/
      `hit_data` de PES 2021: arcoiris (10,32 vs 20,30), arcoiris_parado (12,33 vs 20,24,34),
      arcoiris_flick (22,29,40 vs 20,24,28), arcoiris_atras (4,30 vs 30,50). Los `.hit` si
      coinciden; los manifiestos no se han re-horneado.
+
+
+## 22. Reconstruccion exacta de las 14 fintas desde PES 2021 (01/01/2027)
+
+- Herramientas nuevas: `tools/ps2/pes2021_gani.py` (lector .mtar/.gani propio con las formulas de
+  PES2021.exe sacadas con Ghidra: rotacion a `bits` con denominador `(1<<bits)-1`, traslacion
+  half/128, claves dispersas con slerp/lineal; `list`, `export`, `selftest`) y
+  `tools/ps2/feints_build.py` (retarget P6M y generacion de `.mot`, `.root`, `.ball`, `.hit`,
+  `.foot`; `--help`). Validacion cruzada de rotacion contra pes-gani: media 0.0386 grados, max
+  0.1339 grados; traslacion raiz identica a `100/128` de pes-gani.
+- `.mot`: PES 6 PS2 tipo 2 a **30 Hz nativo**, claves densas de 164 B `0..end_frame` (30/33/...
+  hasta 67 claves), raiz con reflexion Y en cuaternion y posicion, hijos sin reflexion, raiz
+  horizontal a cero (va en `.root`), vertical y balanceo de cadera del retarget; continuidad de
+  signo de cuaterniones por hueso. Runtime: `g_moves[].last` = `frames*2`, `flick_pose_build`
+  usa `keys = last/2+1` y `kept[80][20]`, `root[80]` con tope 80, y `rest_x/rest_z` exactos de
+  `metas.json` (hasta 67 claves/raiz; antes 40/20 y last/4).
+- `.root`: `root.pos` de PES 2021 x/z en unidades `419.515453/m` a 60 Hz (paso 2), identico a las
+  tablas que coincidian con `root_pos_blend`. `.ball`: pitch=0 relativo a la raiz en metros x
+  `419.515453` (x lateral, z avance, y=-altura); pitch=1 absoluto de `hit_data.ball_pos` en cm x
+  `4.19515453` para x/z e `y=-altura` (doble toque 11.55 cm; control_pie 11.55 cm; control_rodilla
+  83 cm y sombrero_recibido 101 cm por regla del usuario).
+- `.hit`: ya NO se copia `desde_hueso` crudo. `hit_data` cumple `woff = D21 @ B_T @ desde_hueso`
+  (PES 2021, m) y en P6M el eje de campo es `Mf=diag(1,1,-1)` sobre el modelo, con hueso global
+  `M6 = K @ R_bind`; se escribe `o_local = M6^T @ Mf @ woff` en el marco local del hueso
+  t1_12/t1_13 (metros), que es el que muestrean las columnas de `chara_feet` en `flick_hit_at`.
+  Comprobado `foot_world + woff == ball_pos` con error maximo 3.8 mm (precision de los floats de
+  `hit_data`). `control_rodilla` (toque con hueso 4, rodilla) no escribe linea `.hit` para que el
+  runtime no lo trate como tobillo.
+- `.foot`: generado para los 4 clips pitch=0 (arcoiris, arcoiris_parado, arcoiris_flick,
+  arcoiris_atras) con el tobillo de apoyo del retarget relativo a la raiz en unidades de modelo,
+  cada 2 cuadros 60 Hz hasta el primer toque (11/11/11/16 filas).
+- Manifiestos: `tools/fintas_skill.py bake` toma los contactos del `.hit` cuando existe
+  (`contactSource=pes2021_hit_data`): cuadros, pie, hueso, impulso y `radiusOffset` medidos, con
+  `motionFps=30`. `validate_spec` sigue midiendo `contactGapM` pero no aplica el umbral de malla
+  P6M cuando el contacto viene de `hit_data` (la malla de plantilla P6M no es la de PES 2021; se
+  conserva el valor medido: arcoiris 0.115 m, etc.). Para traps, la altura del balon en el
+  horneado offline usa la regla (83/101 cm), lo que da sombrero_recibido 0.024 m. Siguen en OK
+  los golden arcoiris/arcoiris_parado/arcoiris_flick; solo control_rodilla queda REJECT (contacto
+  de rodilla contra pie). `bash tools/fintas_skill_test.sh` PASS (14 manifiestos, 0 fallos;
+  re-horneado de arcoiris_parado/flick identico al versionado).
+- Dispositivo: respaldo completo de la carpeta anterior en
+  `/data/data/com.termux/files/usr/tmp/opencode/fintas_backup_pre_pes2021_20270101` (fuera del repo; incluye el
+  `doble_toque_45.mot` obsoleto), y sustitucion de
+  `/storage/emulated/0/PES6Recomp/assets/animations/feints/` por los 14 juegos `.mot/.root/.ball/
+  .hit` + 4 `.foot` + `skillclips/` con los 14 manifiestos. Sin compatibilidad con los `.mot`
+  privados antiguos (hijos con otra convencion y 15 Hz); `fintas_skill.py` ahora lee la reflexion
+  Y solo en la raiz y aplica skinning real `q_anim * inv(q_rest)` a la malla de la bota.
+- Pendiente: prueba visual en dispositivo con `PES6_SKILL_APPLY=0` y `PES6_SKILL_DEBUG=1`
+  (`[skill] hit_place`, alturas de traps y croquetas) y nueva alfa CI.
