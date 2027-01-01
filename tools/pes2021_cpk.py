@@ -5,7 +5,7 @@ Formato: cabecera "CPK " + tabla @UTF cifrada (XOR de cpktools: c=0x5f, m=0x15;
 se descifra por XOR acumulado) en 0x10 -> CpkHeader con TocOffset/ContentOffset;
 la TOC va en TocOffset+0x10 (tambien @UTF cifrada) con DirName/FileName/FileSize/
 FileOffset/ExtractSize. Los FileOffset son relativos a min(ContentOffset, TocOffset)
-(0x800 en dt00_x64.cpk). Las entradas de texto se extraen tal cual (sin CRILAYLA).
+(0x800 en dt00_x64.cpk). Las entradas de texto se extraen tal cual; CRILAYLA y el envoltorio QWESYS+zlib se descomprimen.
 Probado con datos reales: dt00_x64.cpk -> oral_bsm.ftex (512x512 DXT1, 77648 B),
 oral_nrm/srm/trm.ftex y la lista completa de la tabla comun (556 ficheros).
 
@@ -16,6 +16,7 @@ import argparse
 import os
 import struct
 import sys
+import zlib
 
 COLT = {0x0b: "data", 0x0a: "str", 0x08: "f", 0x06: "Q", 0x05: "l",
         0x04: "L", 0x03: "h", 0x02: "H", 0x01: "b", 0x00: "B"}
@@ -189,6 +190,15 @@ def main():
             data = d[off:off + sz]
             if data[:8] == b"CRILAYLA":
                 data = crilayla(data)
+            elif len(data) >= 16 and data[2:8] == b"QWESYS":
+                # Envoltorio QWESYS (p.ej. dt18 constant_match.bin): cabecera 16 B
+                # (ff 10 "QWESYS", u32 tam_comp, u32 tam_sin_comprimir) + zlib.
+                csize, usize = struct.unpack_from("<II", data, 8)
+                out = zlib.decompress(data[16:])
+                if len(out) != usize or csize != len(data) - 16:
+                    raise SystemExit("%s: QWESYS inconsistente (%d/%d, %d/%d)" %
+                                     (dst, len(out), usize, len(data) - 16, csize))
+                data = out
             open(dst, "wb").write(data)
             print("%s: %d B (offset 0x%x, extract %d)" % (dst, len(data), off, ext))
         n += 1

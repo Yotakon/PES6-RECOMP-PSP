@@ -325,11 +325,59 @@ prueba en dispositivo Android (el overlay solo se dibuja con debug activo).
   tools/fintas_skill_test.sh` PASS (no toca manifiestos SkillClipSpec). Validacion visual
   pendiente en la nueva alfa.
 
-## 20. Simplificacion de variantes (01/01/2027, decision del usuario)
+## 20. Variantes: croqueta simplificada; arcoiris restaurado (01/01/2027)
 
-- Arcoiris: `flick_variant()` ya no elige `arcoiris_flick` (especial por Tecnica >= 90); parado
-  usa siempre `arcoiris_parado.mot` y en carrera `arcoiris.mot` (el sombrero atras sigue igual).
-  Motivo: normal y especial se veian iguales en partido; no se mantienen dos variantes activas.
 - Croqueta con salto: se retira el cambio a `doble_toque_salto_trote.mot` por velocidad > 8.8 km/h;
   L2 usa siempre `doble_toque_salto.mot` (parado o en movimiento). Motivo: en movimiento el clip
   de trote rompia la animacion/toque. Los archivos privados y tablas quedan en disco, sin usar.
+- Arcoiris: se RESTAURA `arcoiris_flick` (Tecnica >= 90, parado, frente) tras comprobar en los
+  datos de PES 2021 (`/storage/emulated/0/pes21`) que normal y especial son clips distintos:
+  1141 `feint_heellift_0_3_000` (32 frames 30 Hz, 64 a 60 Hz, `blend_start` 22, root_pos_blend
+  (9.5981, 164.778) cm) y 1183 `feint_rainbowflick_0_3_000_y0_ver20` (46 frames, 92 a 60 Hz,
+  `blend_start` 28, root_pos_blend (-113.33, 112.74) cm; toques 10/12/14 todos `sk_foot_r`).
+  `flick_variant()` vuelve a devolver `FLICK_ARCOIRIS_FLICK` con `tec >= SOMBRERO_SPECIAL`.
+
+## 21. Corroboracion contra PES 2021 (/storage/emulated/0/pes21, 01/01/2027)
+
+Fuentes: `PES2021.exe`, `dt13_all.cpk` (Animetable.bin, Animation.bin, HitData.bin,
+anim_infos.json, body_anime_file2.mtar, body_anim_skel.ask, body_render_skel.ask, body_skel.frig)
+y `dt18_all.cpk` (constant_match.bin), extraidos en carpeta temporal con `tools/pes2021_cpk.py`.
+
+- Tablas y datos de mando/balon: regenerados con `tools/pes2021_fintas.py` y
+  `tools/pes2021_fintas_mando.py` -> `pes2021_fintas.json`, `pes2021_fintas_tablas.md`,
+  `pes2021_fintas_mando.json/.md` y `pes2021_fintas_balon.json` IDENTICOS byte a byte a
+  `docs/data/`. `constant_match.bin` de dt18 viene en envoltorio QWESYS+zlib; `pes2021_cpk.py`
+  ahora lo descomprime (cabecera 16 B: `ff 10 QWESYS`, tam_comp, tam_sin_comprimir, zlib).
+- Seleccion arcoiris (tabla tipo->grupo del exe + Animetable.bin): mando 0x1A -> tipos
+  0x5B/0x5C; tipo 0x5B/5C clase 0 sectores 8/9 -> anim 1141 `feint_heellift_0_3_000` (espejo
+  0/1); tipo 0x7F/0x80 clase 0 -> anim 1183 `feint_rainbowflick_0_3_000_y0_ver20`; clases 1/2
+  -> grupo 1088/1087 -> anim 989 `feintrun_heellift_3_3_000`; sectores 0/17 -> anim 4004
+  `feint_sombreroflick_meialua_0_3_180_y0_instep_ver23`.
+- Metadatos de arcoiris frente a anim_infos.json (identicos a `g_moves`): heellift end_frame 32
+  (`last` 64), blend_start 22 (`blend`/`exit` 44), end_move_angle -0.11884, toques 10/12/17
+  (60 Hz 20/24/34) huesos `sk_foot_r`,`sk_foot_r`,`sk_foot_l`; rainbowflick end 46 (92),
+  blend 28 (56), end_move_angle +14.42221, toques 10/12/14 (20/24/28) todos `sk_foot_r`;
+  feintrun_heellift end 29 (58), blend 19 (38), end_move_angle +0.57154 (el port usa turn 0),
+  toques 10/15 (20/30) `sk_foot_r`. `.hit` regenerados con `fintas_hit.py` coinciden con
+  `build/fintas_hit/` y con los del dispositivo para los 4 arcoiris.
+- Decodificador gani del exe (Ghidra): `0x1423ba9d0` decodifica rotacion 12/20 bits con
+  denominador `(1<<bits)-1` (no `1<<bits`), componentes `a,b`, `c=1-a-b`, normalizacion,
+  signos y `sin/cos` de `fraccion*pi/2`; `0x1423ba740/0x1423ba170` decodifica traslacion como
+  half-float IEEE a float32; `0x1406e8790` y `0x1406b5c20` multiplican las muestras de
+  posicion por 0.01. Comparado con pes-gani: error maximo de rotacion 0.17 (media 0.04) deg en
+  los 620/875 canales de heellift/rainbowflick -> la precision de rotacion de pes-gani es
+  valida; solo falta usar `(1<<bits)-1` para ser exacto.
+- Discrepancias detectadas (pendientes de resolver, NO tocadas en los datos privados):
+  1. `pes-gani` escala la traslacion raiz como raw*0.01 m; `root_pos_blend` de PES 2021 y las
+     tablas `.root` del port son raw*0.78 cm (factor 1.2818, constante en 25 animaciones
+     probadas; el `.root` coincide con `root_pos_blend` en blend_start). El factor 0.78 no se
+     ha localizado aun en el codigo del exe; hay que confirmar la escala real del motor.
+  2. Los `.mot` privados de arcoiris no reproducen el retarget documentado
+     (`pes2021_anim_to_p6m.py`) a partir de los gani exportados: diferencias de 5-15 deg por
+     hueso que varian con el cuadro (hasta ~27 deg en flick), y estan muestreados a 15 Hz
+     (17/24 claves) frente a claves por cuadro a 30 Hz (33/47). El origen de esos `.mot` no
+     esta en el repo; hay que regenerarlos/verificarlos antes de darlos por buenos.
+  3. `contacts[]` de los manifiestos horneados con `offline_mot_rig` no coinciden con
+     `hit_data` de PES 2021: arcoiris (10,32 vs 20,30), arcoiris_parado (12,33 vs 20,24,34),
+     arcoiris_flick (22,29,40 vs 20,24,28), arcoiris_atras (4,30 vs 30,50). Los `.hit` si
+     coinciden; los manifiestos no se han re-horneado.

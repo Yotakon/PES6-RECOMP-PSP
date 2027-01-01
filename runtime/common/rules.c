@@ -2573,10 +2573,10 @@ static int flick_variant(uint32_t ch, float vx, float vz, int dir, uint16_t id, 
     if (dir == DIR_SIDE) return -1;
     if (!stopped) return dir == DIR_FRONT ? FLICK_ARCOIRIS : -1;    /* el sombrero es solo parado */
     if (dir == DIR_BACK) return FLICK_ARCOIRIS_BACK;
-    /* Simplificacion pedida por el usuario: normal y especial se veian iguales; queda una sola
-     * variante parada (arcoiris_parado), sin seleccionar arcoiris_flick. */
-    (void)tec;
-    return FLICK_ARCOIRIS_STAND;
+    /* Restaurado (01/01/2027): PES 2021 5B/5C (feint_heellift_0_3_000) y 7F/80
+     * (feint_rainbowflick_0_3_000_y0_ver20) son clips distintos (64 vs 92 cuadros,
+     * recorrido recto vs diagonal, toques y pies distintos); se conservan ambos. */
+    return tec >= SOMBRERO_SPECIAL ? FLICK_ARCOIRIS_FLICK : FLICK_ARCOIRIS_STAND;
 }
 /* 1 when a flick ends; *mirror: the side it asks for (the clip takes the ball towards the +side axis, which is a turn
  * clockwise from his facing). */

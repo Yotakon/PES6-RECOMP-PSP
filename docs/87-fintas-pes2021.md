@@ -377,6 +377,7 @@ PES 2021:
 - Sorteo: dos tiradas seguidas con probabilidad p = Ball Control; con la habilidad Sombrero, +10 (límite 40..99). Sin umbral.
 - Ritmo: a = avg(Aceleración, Tight Possession) (división entera); f = (a − 40) / 59 en 0..1; ritmo = 0,95 + 0,2·f². El cansancio resta a ambos. Dribbling se calcula y se descarta en este toque.
 - Variante 7F/80 (Técnica ≥ 90): factor base 1,2, ángulo 56°.
+- Corroborado el 01/01/2027 contra `/storage/emulated/0/pes21` (PES2021.exe + dt13/dt18): tablas, mando, hit_data y anim_infos coinciden byte a byte con `data/pes2021_fintas*.json`; anims validadas: 1141 = 0x5B/5C clase 0 frente, 1183 = 0x7F/80 clase 0 frente, 989 = clases 1/2; 4004 = atrás. Detalle de decodificadores gani con Ghidra y discrepancias de `.mot`/escala raíz en `docs/95-fintas-skillclip.md` §21.
 
 Portado (decisión del usuario, 2026-12-23): `flick_sombrero` en `runtime/common/rules.c`.
 
