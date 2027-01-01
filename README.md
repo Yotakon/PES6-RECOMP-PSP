@@ -18,11 +18,9 @@ El juego base, sus equipos, ligas, audio y cámara son los del PES 6 de PSP (`UL
 - **Sistemas de juego traídos de otras versiones:** desarrollo de jugadores de Liga Máster según las reglas de PES 6 PS2 (`docs/50`), fintas basadas en PES 2021 con clips `SkillClip` (`docs/87`, `docs/95`) y manga interior («inner») por jugador con piezas y textura de PES 2021 (`docs/87-inner-por-jugador.md`).
 - **Modelos y mods opcionales:** cuerpos P6M (PS2/PC/PES 2021), caras, pelos, botines, kits, balones, logos, música y estadios nativos P6PAK, con importadores en el menú y soporte de mods/carpetas Kitserver. Los assets de juego no van en la APK: cada usuario aporta su ISO y, si quiere, sus mods.
 
-## Vistas previas
+## Vista previa del launcher
 
-| Launcher | Juego |
-|---|---|
-| ![Launcher](docs/img/menu.png) | ![Partido](docs/img/match.jpg) |
+![Launcher](docs/img/launcher.png)
 
 ## Requisitos para jugar
 
