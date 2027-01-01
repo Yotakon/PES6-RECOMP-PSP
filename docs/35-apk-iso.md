@@ -80,3 +80,32 @@ gh release create v1.0 build/android/PES6-1.0.apk --title "PES6 1.0" --notes-fil
 ## Pendiente
 
 - Probarla en el teléfono: elegir la ISO desde Descargas, ver la copia y jugar.
+
+## Pantalla en banda en el menú tras elegir la ISO (31/12/2026)
+
+Síntoma (Redmi Note con Adreno 610, pantalla 20:9 de 2396x1080; en el Retroid, 16:9, no ocurre):
+tras elegir la ISO en el selector, el menú previo se ve como una banda horizontal achatada que
+ocupa todo el ancho y solo ~1/5 del alto; el juego (tras Jugar) y el resto de pantallas van bien.
+Al pasar la app a segundo plano y volver, el menú queda normal.
+
+Causa (`pes6.log`): al abrir el selector (`IsoPicker`, translúcido y **sin orientación** en el
+manifiesto) la ventana pasa por **portrait** y se crea un swapchain `1080x2396` (línea
+`ge_vk: surface current=1080x2396 ... swapchain 1080x2396`). Al volver al menú en horizontal, el
+`ANativeWindow` ya mide `2396x1080` (el canvas del menú toma esa forma, p. ej. 602x272) pero el
+swapchain sigue siendo el vertical: Adreno (Vulkan 1.1) no devolvió `OUT_OF_DATE`, y el compositor
+estira el buffer 1080x2396 sobre la ventana 2396x1080. Resultado: la imagen 20:9 del menú, encajada
+en un buffer 1080 de ancho (1080x488), se ve como una banda de 2396x220 centrada. Solo afecta al
+menú porque es lo que se presenta cuando el selector se cierra; el juego arranca después (con el
+swapchain ya rehecho) o tras el fondo/volver (que sí destruye y recrea la ventana).
+
+Arreglo:
+- `IsoPicker` con `android:screenOrientation="sensorLandscape"` (no fuerza portrait al abrirse).
+- El bucle del menú no dibuja si `g_paused` (antes solo miraba `g_surf`): no presenta cuadros en
+  el swapchain vertical mientras el selector está encima.
+- `on_cmd` atiende `APP_CMD_WINDOW_RESIZED`, `APP_CMD_CONFIG_CHANGED` y
+  `APP_CMD_CONTENT_RECT_CHANGED` → `surface_size()` actualiza `g_w/g_h` (y registra
+  `[window] AxB -> CxD`).
+- `ge_vk.c` (`vk_present_picture`): antes de presentar compara `ANativeWindow_getWidth/Height` con
+  la extensión del swapchain (`G.sc_ext`) y, si no coinciden, lo rehace
+  (`ge_vk: window WxH != swapchain AxB: remaking`). Corre en el hilo que presenta.
+

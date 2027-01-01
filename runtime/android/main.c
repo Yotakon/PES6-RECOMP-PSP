@@ -2038,8 +2038,11 @@ static void ov_submit(void) {
 #ifdef PES6_USE_VK
 static void surface_size(void) {
     if (!g_surf || !g_app->window) return;
-    g_w = ANativeWindow_getWidth(g_app->window);
-    g_h = ANativeWindow_getHeight(g_app->window);
+    const int w = ANativeWindow_getWidth(g_app->window), h = ANativeWindow_getHeight(g_app->window);
+    if (w != g_w || h != g_h)
+        fprintf(stderr, "[window] %dx%d -> %dx%d\n", g_w, g_h, w, h);
+    g_w = w;
+    g_h = h;
 }
 
 static void surface_create(void) {
@@ -2122,6 +2125,14 @@ static void on_cmd(struct android_app *app, int32_t cmd) {
     case APP_CMD_INIT_WINDOW:
         if (g_ctx != EGL_NO_CONTEXT) pes6_ge_call(surface_create);
         g_immersive = 1;
+        break;
+    /* The window can change shape without being destroyed (leaving the ISO picker, returning
+     * from portrait, split screen): the canvas and the swapchain must follow it. Vulkan remakes
+     * its swapchain on the next present when the window no longer matches (ge_vk.c). */
+    case APP_CMD_WINDOW_RESIZED:
+    case APP_CMD_CONFIG_CHANGED:
+    case APP_CMD_CONTENT_RECT_CHANGED:
+        surface_size();
         break;
     case APP_CMD_DESTROY:
         LOGI("activity destroyed after %llu vblanks, exiting", (unsigned long long)g_frames);
@@ -3442,7 +3453,7 @@ static const pes6_version *choose_version(const char *io_root, const char *mods)
             if (i == PES6_LAUNCHER_PICK_ISO || i == PES6_LAUNCHER_IMPORT) i = -1;
             if (i >= 0 && P.state) i = -1;                   /* Play waits for an import to end */
             n = l.n;
-            if (g_surf == EGL_NO_SURFACE) continue;            /* paused: nothing to draw on */
+            if (g_paused || g_surf == EGL_NO_SURFACE) continue;  /* paused (picker/background): nothing to draw on */
             const int k = pes6_launcher_scale_for(g_w, g_h);
             pes6_launcher_draw(&l, px, k);
             int iw, ih;

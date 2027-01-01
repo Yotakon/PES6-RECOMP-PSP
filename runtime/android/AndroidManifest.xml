@@ -36,6 +36,7 @@
         </activity>
         <!-- the system's file picker for the player's ISO (java/com/pes6port/IsoPicker.java, docs/35) -->
         <activity android:name="com.pes6port.IsoPicker" android:exported="false"
+            android:screenOrientation="sensorLandscape"
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation" />
     </application>

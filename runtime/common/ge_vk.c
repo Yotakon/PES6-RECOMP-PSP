@@ -31,6 +31,9 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include <pthread.h>
+#ifdef __ANDROID__
+#include <android/native_window.h>
+#endif
 #include "ge_vk_spv.h"
 
 /* Vulkan is resolved at run time through the system's libvulkan.so: every call below is a function
@@ -2746,6 +2749,27 @@ static void vk_rot_quad(VkCommandBuffer cb) {
     vkCmdDraw(cb, 6, 1, 0, 0);
 }
 
+/* The window changed shape without being destroyed (left the ISO picker, came back from portrait,
+ * split screen): Adreno's WSI does not always report OUT_OF_DATE, and the old swapchain (e.g. the
+ * portrait 1080x2396 made while the picker was up) would be stretched over the landscape window
+ * (the launcher in a letterboxed band). Compare the window with the swapchain's extent (the
+ * window's own with IDENTITY, even when the picture is turned) and remake it before presenting;
+ * runs on the thread that presents. */
+static int vk_window_changed(int *ww, int *wh) {
+#ifdef __ANDROID__
+    if (!pes6_vk_window || !G.sc_ext.width || !G.sc_ext.height) return 0;
+    const int w = ANativeWindow_getWidth((struct ANativeWindow *)pes6_vk_window);
+    const int h = ANativeWindow_getHeight((struct ANativeWindow *)pes6_vk_window);
+    if (w <= 0 || h <= 0) return 0;
+    if (ww) *ww = w;
+    if (wh) *wh = h;
+    return w != (int)G.sc_ext.width || h != (int)G.sc_ext.height;
+#else
+    (void)ww; (void)wh;
+    return 0;
+#endif
+}
+
 /* Show a picture on the window: a GPU target (`t`) or w x h RGBA from memory, letterboxed to the
  * picture's shape and filtered. One command buffer: [upload], blit, present. */
 static void vk_present_picture(gl_target *t, const uint32_t *rgba, int w, int h, int sw, int sh) {
@@ -2764,6 +2788,14 @@ static void vk_present_picture(gl_target *t, const uint32_t *rgba, int w, int h,
         if (G.surf) vk_make_swapchain();
         else if (pes6_vk_window) pes6_vk_set_window(pes6_vk_window);
         if (!G.sc) return;
+    }
+    {   /* the window changed shape behind the swapchain's back: remake it before drawing */
+        int ww = 0, wh = 0;
+        if (vk_window_changed(&ww, &wh)) {
+            fprintf(stderr, "ge_vk: window %dx%d != swapchain %ux%u: remaking\n", ww, wh, G.sc_ext.width, G.sc_ext.height);
+            vk_make_swapchain();
+            if (!G.sc) return;
+        }
     }
     pes6_vk_swap();                  /* a picture still waiting (the host did not swap): show it first */
     vk_frame_ready();
