@@ -127,7 +127,7 @@ prueba en dispositivo Android (el overlay solo se dibuja con debug activo).
   comprobación de sintaxis de `skillclip_debug.c` con y sin GE. Compilación de escritorio/
   Android y prueba en dispositivo: pendientes de CI/APK.
 
-## 7. Fase 1: auditoría reproducible (01/01/2027)
+## 7. Auditoría reproducible del pipeline de fintas (01/01/2027)
 
 - `python3 tools/fintas_skill.py audit` con los clips privados en
   `/storage/emulated/0/PES6Recomp/assets/animations/feints` y
@@ -162,7 +162,7 @@ prueba en dispositivo Android (el overlay solo se dibuja con debug activo).
   `baselineFootSlipXZ/Y -> newFootSlipXZ/Y` (y `exitVelocityError`) de los 14 manifiestos y
   falla si empeora o no es finita; `.github/workflows/fintas-skill.yml` ya ejecuta este script.
 
-## 9. Fase 2: esquema SkillClipSpec validado (01/01/2027)
+## 9. Esquema SkillClipSpec validado (01/01/2027)
 
 - Formato JSON por clip en `tools/data/fintas_skill/<id>.json` (14 manifiestos) y cargador en
   `runtime/common/skillclip.c|h`. Campos obligatorios: `id`, `duration`, `fps`, `rootMotionMode`

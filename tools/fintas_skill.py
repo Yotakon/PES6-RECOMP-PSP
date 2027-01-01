@@ -899,7 +899,7 @@ def cmd_validate(a):
 
 
 def cmd_audit(a):
-    """Fase 1: inventario de clips, golden candidatos y problematicos con evidencia."""
+    """Auditoria: inventario de clips, golden candidatos y problematicos con evidencia."""
     global RIG, FOOT_MESH
     feints = a.feints or default_feints()
     body = find_body(a.body)
