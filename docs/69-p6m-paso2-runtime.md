@@ -1326,7 +1326,12 @@ El runtime lee todos los `.p6pak` de `assets/stadiums/` (p. ej. `stadium_00.p6pa
   `part[3]=0` y la cara entera salia con el atlas (ojos/boca muestreando la zona de barba del
   atlas: cara sin ojos). `pc_morphs` y `pc_load` aceptan ahora el bloque si las 15 cabeceras
   validan (ids 0..14 unicos y offsets dentro del bloque). Cech y Scholes ya dan 15 gestos,
-  `part[3]=(12,52,8)`, `cara`+`pelo`; probado con el conversor C real.
+  `part[3]=(12,52,8)`, `cara`+`pelo`; probado con el conversor C real. Barrido de las 443 caras
+  de faces/EPL: 438 legibles dan 15 gestos y `part[3]=(12,52,8)`; solo 5 `.bin` estan truncados
+  (Finnan, Luque, RoseniorLiam, Walker, WalkerJames).
+- **Prueba headless de Rooney (160):** con `10.p6m` = 160.p6m del GDB y la apariencia de 160 en
+  el jugador 10 (cara tipo 1 especial), Editar jugador muestra a Rooney con ojos, boca y su pelo
+  corto del P6M; sin malla de barba ni ojos ausentes (`shot_s6_003150.ppm`).
 
 ### Pelo PES 6 PC como P6M1 y fusion cara+pelo con map.txt (01/01/2027)
 
