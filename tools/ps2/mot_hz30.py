@@ -3,8 +3,9 @@
 
 Lee el .mot antiguo en espacio de modelo (read_mot_keys legacy=True), muestrea la
 pose a 30 Hz densa (slerp de cuaterniones + interpolacion lineal de raiz) y escribe
-el .mot con la convencion nativa actual: reflexion Y solo en la raiz, hijos en local
-del SKEL. Conserva la posicion de raiz/mundo del clip de origen y su duracion
+el .mot conservando la convencion legacy de los 19 huesos (reflexion Y en todos),
+que es la que el runtime decodifica sin deformar el modelo. Conserva la posicion
+de raiz/mundo del clip de origen y su duracion
 (max_time, limitada por el final de .root si existe o por --frames). No toca sidecars.
 
 Uso:
@@ -51,7 +52,7 @@ def write_mot30(path, keys30):
         key += q16(qs[0], True)
         key += struct.pack("<3f", float(rp[0]), -float(rp[1]), float(rp[2]))
         for j in range(1, 19):
-            key += q16(qs[j], False)
+            key += q16(qs[j], True)   # convencion legacy: reflexion Y tambien en hijos
         assert len(key) == 164
         block += key
     block += struct.pack("<I", n)

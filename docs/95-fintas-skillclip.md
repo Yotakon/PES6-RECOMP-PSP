@@ -565,8 +565,9 @@ y `dt18_all.cpk` (constant_match.bin), extraidos en carpeta temporal con `tools/
 - `tools/ps2/mot_hz30.py convert --feints SRC --out DST`: lee los `.mot` legacy 15 Hz
   (reflexion Y en los 19 huesos), conserva la posicion de raiz/mundo **original** (sin aplicar
   el offset vertical de `mot_root_fix`, que subia al jugador sobre el cesped) y el final de
-  `.root`, y escribe claves densas a **30 Hz** con la convencion nativa actual (reflexion Y
-  solo en la raiz, hijos en local del SKEL). Conserva la duracion jugable (`last/60`): el
+  `.root`, y escribe claves densas a **30 Hz** conservando la convencion legacy que el
+  runtime decodifica sin deformar el modelo (reflexion Y en los 19 huesos; cambiar solo la
+  raiz deformaba la malla). Conserva la duracion jugable (`last/60`): el
   max_time del `.mot` limitado por el final de `.mot.root`. `check` valida fps/claves.
 - `runtime/common/rules.c` vuelve al modo 30 Hz: `flick_pose_build` cuenta `last / 2 + 1`
   claves y `g_moves[].last` queda en la duracion real de cada clip convertido (`arcoiris` 58,

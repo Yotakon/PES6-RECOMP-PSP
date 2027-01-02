@@ -223,12 +223,9 @@ def read_mot(path):
         qs = []
         for j, v in enumerate(raw):
             q = [v[0]/32767.0, v[1]/32767.0, v[2]/32767.0, v[3]/32767.0]
-            if j == 0:
-                # solo la raiz va con reflexion Y en el .mot (docs/74 y PES6 PS2);
-                # los 18 hijos ya estan en el local del SKEL
-                q = qnorm([-q[0], q[1], -q[2], q[3]])
-            else:
-                q = qnorm(q)
+            # Los .mot de fintas actuales usan la convencion legacy: reflexion Y en
+            # los 19 huesos (docs/95 §25); el runtime la decodifica directa.
+            q = qnorm([-q[0], q[1], -q[2], q[3]])
             qs.append(q)
         keys.append((float(t), [float(rp[0]), -float(rp[1]), float(rp[2])], qs))
     return float(max_time), keys
