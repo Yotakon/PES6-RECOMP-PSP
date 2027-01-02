@@ -1853,7 +1853,9 @@ static void flick_hold(float frame) {
     /* Arcoiris (lift, no sombrero): si hay sidecar .hit, el balon sigue el hueso del toque PES 2021
      * (t1_12/13) con su offset desde_hueso desde el primer toque hasta el launch; evita que la clave
      * absoluta .ball lo deje flotando dentro/tras el torso. */
-    if (!g_move->pitch && g_move->hits > 0 && g_move != &g_moves[FLICK_ARCOIRIS_BACK] &&
+    /* Los .mot legacy ya traen sus claves .ball relativas a la raiz; el .hit crudo de
+     * PES 2021 (ejes de su esqueleto) descolocaba la toma y el lanzamiento del arcoiris. */
+    if (!g_move->pitch && g_move->hits > 0 && g_move->keys < 1 && g_move != &g_moves[FLICK_ARCOIRIS_BACK] &&
         frame >= g_move->hit[0].f60 - 0.01f && frame <= g_move->touch + 3.0f) {
         float hx, hy, hz;
         if (flick_hit_lerp(frame, &hx, &hy, &hz)) {
@@ -2765,9 +2767,21 @@ static void flick_trap_touch(uint32_t ch) {
     if (!ball) return;
     psp_write8(PES6_LAST_TOUCH, (uint8_t)g_flick.who);
     if (m != FLICK_TRAP_OVER) {
-        /* the second hit starts as this move ends: nothing between them */
-        const int left = (int)lroundf((g_move->exit - 20.0f) / flick_rate());
-        if (trap_loft_next(ch, FLICK_TRAP_OVER, left + trap_lead(ch))) g_trap.stage = 2;
+        if (g_trap.order) {
+            /* segundo R3: el sombrero por encima empieza al acabar este control */
+            const int left = (int)lroundf((g_move->exit - 20.0f) / flick_rate());
+            if (trap_loft_next(ch, FLICK_TRAP_OVER, left + trap_lead(ch))) g_trap.stage = 2;
+            else g_trap.stage = 0;
+        } else {
+            /* control normal: el balon queda muerto en el pie, sin lanzarlo por los aires */
+            psp_write32(ball + 0x50u, 0);
+            psp_write32(ball + 0x74u, 0);
+            psp_write_f32(ball + 0x30u, 0.0f);
+            psp_write8(ball + 0x62u, 2);
+            psp_write8(ball + 0x67u, 0);
+            flick_predict();
+            g_trap.stage = 0;
+        }
         return;
     }
     float far = 0.0f;
@@ -2842,6 +2856,21 @@ static int trap_step(void) {
     const int from = last ? last : g_trap.kicker;
     const int passed = from > 0 && from != me && from < PES6_CHARAS && !holder &&
                        psp_read8(ch + 0x12u) == psp_read8(PES6_PLAYERS + (uint32_t)from * PES6_PLAYER_SIZE + 0x12u);
+    /* En PES 2021 esta finta no recibe direccion: el control se hace hacia el lado
+     * contrario de donde llega el pase (de la posicion del jugador hacia el balon/pasador). */
+    int auto_dir = 0, have_auto = 0;
+    {
+        const float mx = psp_read_f32(ch + 0xE0u), mz = psp_read_f32(ch + 0xE8u);
+        float dx = psp_read_f32(ball + 0x10u) - mx, dz = psp_read_f32(ball + 0x18u) - mz;
+        if (hypotf(dx, dz) < 0.5f * (13465.0f / 52.5f) && from > 0 && from < PES6_CHARAS) {
+            const uint32_t fp = PES6_PLAYERS + (uint32_t)from * PES6_PLAYER_SIZE;
+            dx = psp_read_f32(fp + 0xE0u) - mx; dz = psp_read_f32(fp + 0xE8u) - mz;
+        }
+        if (hypotf(dx, dz) > 0.2f) {
+            auto_dir = (int)(int16_t)(uint16_t)(int)lroundf(atan2f(-dz, dx) * (65536.0f / 6.2831853f));
+            have_auto = 1;
+        }
+    }
     /* the game's own control (the chest one among them): never cut, the feint follows it */
     const int native = !g_flick.on && psp_read8(ch + PES6_PLAYER_STATE) == 0x0eu;
     const int played = native && last == me;
@@ -2853,12 +2882,18 @@ static int trap_step(void) {
     if ((g_trap.order || g_trap.chain || g_trap.stage == 2) &&
         (me != g_trap.who || (last && last != g_trap.by && last != g_trap.who) || (holder && holder != g_trap.who) ||
          g_trap.clock - g_trap.since > flick_steps(TRAP_KEEP_FRAMES))) { g_trap.stage = 0; g_trap.order = g_trap.chain = 0; }
-    if (pressed && aimed && (passed || (played && g_trap.passer) || (g_trap.stage == 2 && g_trap.who == me) || (g_flick.on && flick_is_trap((int)(g_move - g_moves))))) {
-        if (passed && !g_trap.order) { g_trap.stage = 1; g_trap.who = me; g_trap.by = from; }
-        if (played && !g_trap.order) { g_trap.stage = 1; g_trap.who = me; g_trap.by = g_trap.passer; }
-        g_trap.order = 1; g_trap.dir = (uint16_t)delta; g_trap.since = g_trap.clock;
-        took = 1;
-        fprintf(stderr, "[trap] order stage %d dir %u by %d\n", g_trap.stage, g_trap.dir, g_trap.by);
+    if (pressed && (passed || (played && g_trap.passer) || (g_trap.stage == 2 && g_trap.who == me) || (g_flick.on && flick_is_trap((int)(g_move - g_moves))))) {
+        /* El primer control no pide direccion: siempre va contraria a la recepcion. El
+         * segundo R3 (por encima) usa el stick si lo hay; si no, la misma automatica. */
+        if ((!g_trap.order || !aimed) && have_auto) { delta = auto_dir; aimed = 1; }
+        if (!aimed) { /* sin direccion ni referencia de pase: no se ordena */ }
+        else {
+            if (passed && !g_trap.order) { g_trap.stage = 1; g_trap.who = me; g_trap.by = from; }
+            if (played && !g_trap.order) { g_trap.stage = 1; g_trap.who = me; g_trap.by = g_trap.passer; }
+            g_trap.order = 1; g_trap.dir = (uint16_t)delta; g_trap.since = g_trap.clock;
+            took = 1;
+            fprintf(stderr, "[trap] order stage %d dir %u by %d auto=%d\n", g_trap.stage, g_trap.dir, g_trap.by, !aimed || have_auto);
+        }
     } else if (pressed) {
         fprintf(stderr, "[trap] R3 aimed=%d dir=%d passed=%d from=%d me=%d holder=%d last=%d stage=%d\n",
                 aimed, delta, passed, from, me, holder, last, g_trap.stage);

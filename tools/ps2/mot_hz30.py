@@ -84,6 +84,31 @@ def sample_pose(keys, t):
     return rp, qs
 
 
+def lock_root_yaw(keys):
+    """Quita el giro vertical (yaw) de la raiz relativo a la primera clave, conservando
+    pitch/roll: evita que la croqueta gire bruscamente al personaje en el port."""
+    def qmul(a, b):
+        ax, ay, az, aw = a; bx, by, bz, bw = b
+        return [aw*bx + ax*bw + ay*bz - az*by,
+                aw*by - ax*bz + ay*bw + az*bx,
+                aw*bz + ax*by - ay*bx + az*bw,
+                aw*bw - ax*bx - ay*by - az*bz]
+    def qconj(q): return [-q[0], -q[1], -q[2], q[3]]
+    if not keys:
+        return keys
+    q0 = keys[0][2][0]
+    out = []
+    for f, rp, qs in keys:
+        q = FS.qnorm(qs[0])
+        qrel = FS.qnorm(qmul(qconj(q0), q))
+        tw = FS.qnorm([0.0, qrel[1], 0.0, qrel[3]])
+        swing = FS.qnorm(qmul(qrel, qconj(tw)))
+        qnew = FS.qnorm(qmul(q0, swing))
+        qs = [qnew] + qs[1:]
+        out.append((f, rp, qs))
+    return out
+
+
 def convert_one(src, dst, max_frames=None):
     max_time, keys = RF.read_mot_keys(src, legacy=True)
     frames = int(round(max_time * 60.0))
@@ -109,6 +134,8 @@ def convert_one(src, dst, max_frames=None):
             prev[j] = q
             qs[j] = q
         keys30.append((i, rp, qs))
+    if os.path.basename(src).startswith("doble_toque"):
+        keys30 = lock_root_yaw(keys30)
     write_mot30(dst, keys30)
     return max_time, frames, len(keys), n
 
