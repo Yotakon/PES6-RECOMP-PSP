@@ -2463,7 +2463,10 @@ static void feint_state_hook(void) {
              * (retrasa el toque y arrastra/transporta el balon en arcoiris/sombrero). */
             /* Solo despues del launch: antes del toque, mover la raiz por footLock pelea con
              * el paso al balon (wx/wz) y con flick_sole, dejando el balon despegado del pie. */
-            if (g_skill_apply && g_flick.launched && best_w > 0.0f) {
+            /* Solo se corrige la raiz si el residual del pie esta dentro de maxAllowedSlip;
+             * si lo supera (p. ej. clip en carrera desalineado) se degrada sin arrastrar al jugador. */
+            const int lock_ok = best_slip <= best_max + 1e-6f;
+            if (g_skill_apply && g_flick.launched && best_w > 0.0f && lock_ok) {
                 g_skill_off_x += best_ex * best_w;
                 g_skill_off_z += best_ez * best_w;
             }
@@ -2823,8 +2826,19 @@ static int trap_step(void) {
     if (last && last != me) g_trap.passer = last;
     if (!ball || !me || !g_trap.kicker) { g_trap.stage = 0; g_trap.order = g_trap.chain = 0; return 0; }
     const uint32_t ch = PES6_PLAYERS + (uint32_t)me * PES6_PLAYER_SIZE;
-    int delta;
-    const int aimed = stick_vector(pes6_ps2pad_left, &delta, 0) >= STICK_OUT;
+    int delta = 0;
+    int aimed = 0;
+    /* La direccion del control puede venir del analogico izquierdo o del Dpad (ambos dan direccion). */
+    const uint32_t dpad = psp_read32(rec + PES6_PAD_RECORD_HELD) & 0x00F0u;
+    if (dpad) {
+        const float dx = ((dpad & 0x0020u) ? 1.0f : 0.0f) - ((dpad & 0x0080u) ? 1.0f : 0.0f);
+        const float dy = ((dpad & 0x0010u) ? 1.0f : 0.0f) - ((dpad & 0x0040u) ? 1.0f : 0.0f);
+        if (dx != 0.0f || dy != 0.0f) {
+            delta = (int)(int16_t)(uint16_t)(int)lroundf(atan2f(dy, dx) * (65536.0f / 6.2831853f));
+            aimed = 1;
+        }
+    }
+    if (!aimed) aimed = stick_vector(pes6_ps2pad_left, &delta, 0) >= STICK_OUT;
     const int passed = g_trap.kicker != me && psp_read8(ch + 0x12u) == psp_read8(PES6_PLAYERS + (uint32_t)g_trap.kicker * PES6_PLAYER_SIZE + 0x12u) && !holder;
     /* the game's own control (the chest one among them): never cut, the feint follows it */
     const int native = !g_flick.on && psp_read8(ch + PES6_PLAYER_STATE) == 0x0eu;
