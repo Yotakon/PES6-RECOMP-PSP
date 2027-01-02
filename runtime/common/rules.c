@@ -2839,7 +2839,9 @@ static int trap_step(void) {
         }
     }
     if (!aimed) aimed = stick_vector(pes6_ps2pad_left, &delta, 0) >= STICK_OUT;
-    const int passed = g_trap.kicker != me && psp_read8(ch + 0x12u) == psp_read8(PES6_PLAYERS + (uint32_t)g_trap.kicker * PES6_PLAYER_SIZE + 0x12u) && !holder;
+    const int from = last ? last : g_trap.kicker;
+    const int passed = from > 0 && from != me && from < PES6_CHARAS && !holder &&
+                       psp_read8(ch + 0x12u) == psp_read8(PES6_PLAYERS + (uint32_t)from * PES6_PLAYER_SIZE + 0x12u);
     /* the game's own control (the chest one among them): never cut, the feint follows it */
     const int native = !g_flick.on && psp_read8(ch + PES6_PLAYER_STATE) == 0x0eu;
     const int played = native && last == me;
@@ -2852,11 +2854,14 @@ static int trap_step(void) {
         (me != g_trap.who || (last && last != g_trap.by && last != g_trap.who) || (holder && holder != g_trap.who) ||
          g_trap.clock - g_trap.since > flick_steps(TRAP_KEEP_FRAMES))) { g_trap.stage = 0; g_trap.order = g_trap.chain = 0; }
     if (pressed && aimed && (passed || (played && g_trap.passer) || (g_trap.stage == 2 && g_trap.who == me) || (g_flick.on && flick_is_trap((int)(g_move - g_moves))))) {
-        if (passed && !g_trap.order) { g_trap.stage = 1; g_trap.who = me; g_trap.by = g_trap.kicker; }
+        if (passed && !g_trap.order) { g_trap.stage = 1; g_trap.who = me; g_trap.by = from; }
         if (played && !g_trap.order) { g_trap.stage = 1; g_trap.who = me; g_trap.by = g_trap.passer; }
         g_trap.order = 1; g_trap.dir = (uint16_t)delta; g_trap.since = g_trap.clock;
         took = 1;
         fprintf(stderr, "[trap] order stage %d dir %u by %d\n", g_trap.stage, g_trap.dir, g_trap.by);
+    } else if (pressed) {
+        fprintf(stderr, "[trap] R3 aimed=%d dir=%d passed=%d from=%d me=%d holder=%d last=%d stage=%d\n",
+                aimed, delta, passed, from, me, holder, last, g_trap.stage);
     }
     /* he has brought a high ball down with his chest: it drops to the knee, met as that control's clip ends */
     if (played && g_trap.order && g_trap.stage == 1 && at_frame > g_trap.from && -psp_read_f32(ball + 0x14u) / TRAP_CM >= 112.0f) {
