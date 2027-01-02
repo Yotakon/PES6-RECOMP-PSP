@@ -25,20 +25,20 @@
    "bone": "t1_12",
    "type": "exit_touch",
    "impulse": [
-    0.415,
-    2.583,
-    0.05
+    0.266,
+    2.039,
+    1.064
    ],
    "spin": 12.566,
-   "radiusOffset": 0.4194,
-   "footSpeed": 2.617,
+   "radiusOffset": 0.7196,
+   "footSpeed": 2.315,
    "gapSource": "offline_mot_rig"
   }
  ],
  "ballConstraint": {
   "blendIn": 0.08,
   "blendOut": 0.12,
-  "maxSnapDistance": 0.48,
+  "maxSnapDistance": 0.6,
   "positionalWeightCurve": [
    [
     0.0,
@@ -85,7 +85,7 @@
   {
    "foot": "R",
    "startTime": 0.0,
-   "endTime": 0.2667,
+   "endTime": 0.2333,
    "lockXZ": true,
    "lockY": false,
    "maxAllowedSlip": 0.03
@@ -97,30 +97,30 @@
   "blendTime": 0.08
  },
  "metrics": {
-  "contactGapM": 0.4194,
-  "minGapM": 0.1459,
-  "baselineFootSlipXZ": 0.1084,
-  "baselineFootSlipY": 0.052,
-  "newFootSlipXZ": 0.0087,
-  "newFootSlipY": 0.0042,
+  "contactGapM": 0.7196,
+  "minGapM": 0.5701,
+  "baselineFootSlipXZ": 0.2366,
+  "baselineFootSlipY": 0.0435,
+  "newFootSlipXZ": 0.0189,
+  "newFootSlipY": 0.0035,
   "ballSpeedJumpMps": 0.0,
-  "exitVelocityError": 0.0002,
-  "maxSnapDistance": 0.48
+  "exitVelocityError": 0.0001,
+  "maxSnapDistance": 0.6
  },
  "footLocksDebug": [
   {
    "foot": "L",
    "startTime": 0.0,
    "endTime": 0.7167,
-   "baselineSlipXZ": 0.1084,
-   "baselineSlipY": 0.0271
+   "baselineSlipXZ": 0.149,
+   "baselineSlipY": 0.0246
   },
   {
    "foot": "R",
    "startTime": 0.0,
-   "endTime": 0.2667,
-   "baselineSlipXZ": 0.0603,
-   "baselineSlipY": 0.052
+   "endTime": 0.2333,
+   "baselineSlipXZ": 0.2366,
+   "baselineSlipY": 0.0435
   }
  ]
 }

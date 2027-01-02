@@ -540,3 +540,53 @@ y `dt18_all.cpk` (constant_match.bin), extraidos en carpeta temporal con `tools/
 - Dispositivo: solo se sustituyen los 14 `.mot` por los hibridos; `.root/.ball/.hit/.foot` y
   `skillclips/` siguen los nuevos de PES 2021. Headless `hl17` (arcoiris en carrera): carga,
   dispara (`hit_place` f=20..31, `launch f 796`) y capturas 770/780/790/794/798/802.
+
+
+## 27. Motor SkillClipSpec con los .mot antiguos (01/01/2027)
+
+- Decision del usuario: el motor **SkillClipSpec se conserva**; solo se usan los **`.mot`
+  antiguos** (legacy 15 Hz), sin rehacerlos, y se ajustan. No se elimina `skillclip.c|h`,
+  `skillclip_debug.c|h`, sus manifiestos, CMake ni el CI.
+- `runtime/common/rules.c` mantiene la integracion SkillClipSpec y vuelve a la medida de los
+  `.mot` antiguos: `flick_pose_build` cuenta claves a 15 Hz (`last / 4 + 1`), y `g_moves`
+  recupera los `last` y `rest_x/rest_z` legacy (arcoiris 58, doble_toque 64, ..., control_pie
+  34, ...); los arrays `root[80]`/`kept[80]` se conservan para los sidecars actuales.
+- Se mantienen los demas añadidos: captura de tobillos `chara_feet.c|h`; sidecar `.hit` y
+  contacto por hueso vivo (`flick_hit_at`/`flick_hit_lerp`); espera/extrapolacion de
+  `flick_sole`; toque fisico de croquetas; `arcoiris_flick` restaurado; croqueta con salto sin
+  `_trote`; herramientas `tools/fintas_skill.py`, `tools/ps2/mot_root_fix.py` (`--legacy`),
+  `feints_build.py` y `pes2021_gani.py`.
+- Dispositivo pendiente: restaurar los 14 `.mot` antiguos desde
+  `fintas_backup_pre_pes2021_20270101`, ajustar raiz si procede y rehornear/ajustar
+  manifiestos y `.hit` para esos clips antes de probar en partido.
+
+## 28. .mot legacy convertidos a 30 Hz nativo y manifiestos regenerados (01/01/2027)
+
+- `tools/ps2/mot_hz30.py convert --feints SRC --out DST`: lee los `.mot` legacy 15 Hz
+  (reflexion Y en los 19 huesos), conserva la posicion de raiz/mundo **original** (sin aplicar
+  el offset vertical de `mot_root_fix`, que subia al jugador sobre el cesped) y el final de
+  `.root`, y escribe claves densas a **30 Hz** con la convencion nativa actual (reflexion Y
+  solo en la raiz, hijos en local del SKEL). Conserva la duracion jugable (`last/60`): el
+  max_time del `.mot` limitado por el final de `.mot.root`. `check` valida fps/claves.
+- `runtime/common/rules.c` vuelve al modo 30 Hz: `flick_pose_build` cuenta `last / 2 + 1`
+  claves y `g_moves[].last` queda en la duracion real de cada clip convertido (`arcoiris` 58,
+  `doble_toque` 64, `doble_toque_basico` 72, `doble_toque_parado` 64, `doble_toque_salto` 76,
+  `doble_toque_salto_trote` 68, `arcoiris_parado` 64, `arcoiris_flick` 92, `arcoiris_atras`
+  132, `tunel_parado/trote` 60, `control_pie` 52, `control_rodilla` 60,
+  `sombrero_recibido` 100). `control_pie`/`control_rodilla`/`sombrero_recibido` recuperan su
+  longitud completa (antes 34/42/82 cortaban la animacion antes de terminar).
+- `tools/fintas_skill.py`: `MOVES.last` alineado con esos valores y `MOTION_HZ=30`
+  (ademas se detecta de las claves). Manifiestos re-horneados en `tools/data/fintas_skill/`
+  y `feints/skillclips/`; `bash tools/fintas_skill_test.sh` PASS (14 manifiestos, 0 fallos).
+- Metricas 30 Hz (contactGapM / baselineXZ -> newXZ / baselineY -> newY):
+  golden `arcoiris` 0.676 m / 0.000->0.000 / 0.000->0.000 WARN;
+  `arcoiris_parado` 0.965 m / 0.450->0.036 / 0.045->0.004 WARN;
+  `arcoiris_flick` 0.589 m / 0.465->0.037 / 0.046->0.004 WARN.
+  Problematicos: `control_pie` 0.785 m / 0.239->0.019 REJECT;
+  `control_rodilla` 0.720 m / 0.237->0.019 REJECT;
+  `sombrero_recibido` 0.926 m / 0.180->0.014 REJECT;
+  `tunel_trote` 0.272 m / 0.000->0.000 OK; resto WARN por `maxSnapDistance`.
+  `doble_toque_basico` queda OK (gap 0.317 m, snap 0.38).
+- Los traps sin `.hit` (`control_pie`, `control_rodilla`, `sombrero_recibido`) siguen en
+  deteccion offline y marcan REJECT por gap de malla P6M de plantilla; su animacion ya dura
+  el clip completo a 30 Hz.

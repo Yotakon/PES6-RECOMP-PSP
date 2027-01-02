@@ -1,5 +1,10 @@
 # Fintas: calibración y horneado de SkillClipSpec (guía práctica)
 
+> **Nota (01/01/2027):** el motor SkillClipSpec se conserva; los `.mot` legacy con raiz
+> corregida se convierten a 30 Hz nativo con `tools/ps2/mot_hz30.py` y los 14 manifiestos se
+> rehornean a 30 Hz (`docs/95-fintas-skillclip.md` §28). El bake detecta `motionFps` de las
+> claves del `.mot`.
+
 Referencias: `docs/87-fintas-pes2021.md` (reglas PES 2021 y errores ya cometidos),
 `docs/95-fintas-skillclip.md` (auditoría y arquitectura), `runtime/common/rules.c`
 (`g_moves`, toques), `runtime/common/skillclip.c|h` (controlador) y `tools/fintas_skill.py`
@@ -41,6 +46,10 @@ Referencias: `docs/87-fintas-pes2021.md` (reglas PES 2021 y errores ya cometidos
    el peso de borde de ventana escala el destino y el release solo actua en `exit_touch`; el
    script tambien genera `frames.csv` (gap, velocidad tangencial, slip por cuadro) y comprueba
    la sintaxis de `skillclip_debug.c` con y sin GE.
+5. Receta rápida (<2 min) para un clip nuevo ya copiado en `<io root>`: ajustar su fila en
+   `g_moves` y `MOVES`; `python3 tools/fintas_skill.py bake --only <id> --out build/fintaskill/manifests --report build/fintaskill`;
+   `python3 tools/fintas_skill.py validate build/fintaskill/manifests/<id>.json --thresholds`;
+   copiar el JSON a `feints/skillclips/` y ejecutar `bash tools/fintas_skill_test.sh`.
 
 ## 2. Ajustar `contacts`, `ballConstraint`, `footLocks` y `speedCompensation`
 
@@ -48,7 +57,8 @@ Referencias: `docs/87-fintas-pes2021.md` (reglas PES 2021 y errores ya cometidos
   `type` `feint_touch`/`exit_touch` (y `approach` si se modela la carrera previa),
   `impulse` vector m/s del pie en el toque, `spin` rad/s, `radiusOffset` hueco medido
   entre la malla real de la bota P6M (triángulos rígidos a `t1_12`/`t1_13`) y la superficie
-  del balón (el `.mot` se decodifica con el formato PES 6 PS2 tipo 2 validado, 30 Hz).
+  del balón (el `.mot` se decodifica con el formato PES 6 PS2 tipo 2 validado, 30 Hz
+  nativo; `mot_hz30.py` convierte cualquier legacy 15 Hz preservando raiz/mundo).
   Los `.mot` de las fintas se anclan al suelo por cuadro (min_y de la malla de botas P6M en
   `floor_y`, sin salto artificial); `.ball` conserva alturas y `.hit` compensa en vertical la
   bajada de la raiz en los toques.

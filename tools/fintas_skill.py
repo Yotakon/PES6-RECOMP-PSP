@@ -35,39 +35,39 @@ FLICK_PITCH_ROOT = FIELD_PER_M / ROOT_PER_M
 MODEL_SCALE = 0.5626                  # FLICK_MODEL_SCALE: unidades de campo por unidad de modelo
 BALL_RADIUS_M = 0.108686              # docs/87 12.2
 FRAMES_HZ = 60.0
-MOTION_HZ = 30.0
+MOTION_HZ = 30.0                           # .mot nativos actuales; se detecta de las claves
 
 # Metadatos de cada fila de g_moves en runtime/common/rules.c (lineas 914-975).
 # No se inventan: se copian los valores usados por el runtime para las 14 fintas.
 MOVES = {
     "arcoiris": dict(file="arcoiris.mot", last=58, exit=52, plant=12, settle=15, contact=30, touch=30,
-                     lift=1, pitch=0, frm=0, unit=FLICK_PITCH_ROOT, turn=0.0, blend=38, rest_x=-5.55420, rest_z=41.60156),
-    "doble_toque": dict(file="doble_toque.mot", last=84, exit=62, plant=-2, settle=-1, contact=34, touch=34,
-                        lift=0, pitch=1, frm=10, unit=FLICK_PITCH_ROOT, turn=0.0, blend=64, rest_x=43.01758, rest_z=243.45703),
-    "doble_toque_basico": dict(file="doble_toque_basico.mot", last=92, exit=70, plant=-2, settle=-1, contact=42, touch=42,
-                               lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=-1.44086, blend=72, rest_x=54.88281, rest_z=158.88672),
-    "doble_toque_parado": dict(file="doble_toque_parado.mot", last=84, exit=62, plant=-2, settle=-1, contact=36, touch=36,
-                               lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=-1.37516, blend=64, rest_x=64.25781, rest_z=188.57422),
-    "doble_toque_salto": dict(file="doble_toque_salto.mot", last=94, exit=74, plant=-2, settle=-1, contact=44, touch=44,
-                              lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=0.0, blend=74, rest_x=53.51562, rest_z=153.46680),
-    "doble_toque_salto_trote": dict(file="doble_toque_salto_trote.mot", last=86, exit=66, plant=-2, settle=-1, contact=40, touch=40,
-                                    lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=0.0, blend=66, rest_x=59.76562, rest_z=172.46094),
+                     lift=1, pitch=0, frm=0, unit=FLICK_PITCH_ROOT, turn=0.0, blend=38, rest_x=-5.55629, rest_z=41.66868),
+    "doble_toque": dict(file="doble_toque.mot", last=64, exit=62, plant=-2, settle=-1, contact=34, touch=34,
+                        lift=0, pitch=1, frm=10, unit=FLICK_PITCH_ROOT, turn=0.0, blend=64, rest_x=43.06155, rest_z=243.81865),
+    "doble_toque_basico": dict(file="doble_toque_basico.mot", last=72, exit=70, plant=-2, settle=-1, contact=42, touch=42,
+                               lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=-1.44086, blend=72, rest_x=54.90485, rest_z=158.92495),
+    "doble_toque_parado": dict(file="doble_toque_parado.mot", last=64, exit=62, plant=-2, settle=-1, contact=36, touch=36,
+                               lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=-1.37516, blend=64, rest_x=64.28254, rest_z=188.62764),
+    "doble_toque_salto": dict(file="doble_toque_salto.mot", last=76, exit=74, plant=-2, settle=-1, contact=44, touch=44,
+                              lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=0.0, blend=74, rest_x=53.45135, rest_z=153.48982),
+    "doble_toque_salto_trote": dict(file="doble_toque_salto_trote.mot", last=68, exit=66, plant=-2, settle=-1, contact=40, touch=40,
+                                    lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=0.0, blend=66, rest_x=59.78448, rest_z=172.48047),
     "arcoiris_parado": dict(file="arcoiris_parado.mot", last=64, exit=44, plant=-2, settle=-1, contact=34, touch=34,
-                            lift=1, pitch=0, frm=0, unit=FLICK_PITCH_ROOT, turn=-0.11884, blend=44, rest_x=-5.31820, rest_z=42.15495),
+                            lift=1, pitch=0, frm=0, unit=FLICK_PITCH_ROOT, turn=-0.11884, blend=44, rest_x=-5.39883, rest_z=41.87765),
     "arcoiris_flick": dict(file="arcoiris_flick.mot", last=92, exit=56, plant=-2, settle=-1, contact=28, touch=28,
-                           lift=1, pitch=0, frm=0, unit=FLICK_PITCH_ROOT, turn=-14.42, blend=56, rest_x=-64.13574, rest_z=69.50684),
+                           lift=1, pitch=0, frm=0, unit=FLICK_PITCH_ROOT, turn=-14.42, blend=56, rest_x=-64.16739, rest_z=69.54586),
     "arcoiris_atras": dict(file="arcoiris_atras.mot", last=132, exit=112, plant=-2, settle=-1, contact=50, touch=50,
-                           lift=1, pitch=0, frm=0, unit=FLICK_PITCH_ROOT, turn=175.11853, blend=112, rest_x=47.18628, rest_z=-189.35547),
-    "tunel_parado": dict(file="tunel_parado.mot", last=78, exit=58, plant=-2, settle=-1, contact=20, touch=20,
-                         lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=-9.05457, blend=58, rest_x=78.32031, rest_z=236.03516),
-    "tunel_trote": dict(file="tunel_trote.mot", last=78, exit=58, plant=-2, settle=-1, contact=20, touch=20,
-                        lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=-15.51748, blend=58, rest_x=39.47754, rest_z=244.23828),
+                           lift=1, pitch=0, frm=0, unit=FLICK_PITCH_ROOT, turn=175.11853, blend=112, rest_x=47.26053, rest_z=-189.67653),
+    "tunel_parado": dict(file="tunel_parado.mot", last=60, exit=58, plant=-2, settle=-1, contact=20, touch=20,
+                         lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=-9.05457, blend=58, rest_x=78.36281, rest_z=236.09029),
+    "tunel_trote": dict(file="tunel_trote.mot", last=60, exit=58, plant=-2, settle=-1, contact=20, touch=20,
+                        lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=-15.51748, blend=58, rest_x=39.49099, rest_z=244.29194),
     "control_pie": dict(file="control_pie.mot", last=52, exit=32, plant=-2, settle=-1, contact=20, touch=20,
-                        lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=92.43438, blend=32, rest_x=-21.47217, rest_z=-8.21609, trap_h=0.1155),
+                        lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=92.43438, blend=32, trap_h=0.1155),
     "control_rodilla": dict(file="control_rodilla.mot", last=60, exit=40, plant=-2, settle=-1, contact=20, touch=20,
-                            lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=155.41657, blend=40, rest_x=18.13965, rest_z=-8.14209, trap_h=0.83),
+                            lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=155.41657, blend=40, trap_h=0.83),
     "sombrero_recibido": dict(file="sombrero_recibido.mot", last=100, exit=80, plant=-2, settle=-1, contact=20, touch=20,
-                              lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=-159.4751, blend=80, rest_x=126.91345, rest_z=-205.29785, trap_h=1.01),
+                              lift=0, pitch=1, frm=0, unit=FLICK_PITCH_ROOT, turn=-159.4751, blend=80, trap_h=1.01),
 }
 MOVE_ORDER = ["arcoiris", "doble_toque", "doble_toque_basico", "doble_toque_parado", "doble_toque_salto",
               "doble_toque_salto_trote", "arcoiris_parado", "arcoiris_flick", "arcoiris_atras",
@@ -232,6 +232,18 @@ def read_mot(path):
             qs.append(q)
         keys.append((float(t), [float(rp[0]), -float(rp[1]), float(rp[2])], qs))
     return float(max_time), keys
+
+
+def mot_motion_fps(path):
+    """Hz efectivos de las claves del .mot (legacy 15, PES 2021 reconstruido 30)."""
+    _mt, keys = read_mot(path)
+    if len(keys) < 2:
+        return MOTION_HZ
+    dts = sorted(keys[i][0] - keys[i-1][0] for i in range(1, len(keys)) if keys[i][0] > keys[i-1][0])
+    if not dts:
+        return MOTION_HZ
+    dt = dts[len(dts)//2]
+    return round(1.0 / dt) if dt > 0 else MOTION_HZ
 
 
 def read_table(path, ncols):
@@ -670,6 +682,7 @@ def detect_contacts(rows, meta):
 
 def analyze_clip(feints, move_id):
     meta, rows = clip_frames(feints, move_id)
+    motion_hz = mot_motion_fps(os.path.join(feints, meta["file"]))
     contacts = hit_contacts(feints, move_id, rows)
     contact_source = "pes2021_hit_data"
     if contacts is None:
@@ -735,7 +748,7 @@ def analyze_clip(feints, move_id):
         "clip": meta["file"],
         "duration": round(max(r["t"] for r in rows), 4),
         "fps": 60,
-        "motionFps": int(MOTION_HZ),
+        "motionFps": int(motion_hz),
         "rootMotionMode": root_mode,
         "source": {"mot": meta["file"], "last": meta["last"], "exit": meta["exit"],
                    "contact": meta["touch"], "from": meta["frm"], "blendStart": meta["blend"],

@@ -25,13 +25,13 @@
    "bone": "t1_12",
    "type": "feint_touch",
    "impulse": [
-    -0.09,
-    1.344,
-    2.82
+    0.178,
+    1.448,
+    1.265
    ],
    "spin": 12.566,
-   "radiusOffset": 0.0169,
-   "footSpeed": 3.125,
+   "radiusOffset": 0.7146,
+   "footSpeed": 1.931,
    "gapSource": "pes2021_hit_data"
   },
   {
@@ -41,13 +41,13 @@
    "bone": "t1_12",
    "type": "feint_touch",
    "impulse": [
-    -0.586,
-    3.783,
-    3.796
+    -0.543,
+    3.729,
+    1.68
    ],
    "spin": 12.566,
-   "radiusOffset": 0.0242,
-   "footSpeed": 5.392,
+   "radiusOffset": 0.6697,
+   "footSpeed": 4.126,
    "gapSource": "pes2021_hit_data"
   },
   {
@@ -57,20 +57,20 @@
    "bone": "t1_13",
    "type": "exit_touch",
    "impulse": [
-    0.464,
-    4.432,
-    4.359
+    0.383,
+    4.667,
+    1.336
    ],
    "spin": 12.566,
-   "radiusOffset": -0.0306,
-   "footSpeed": 6.234,
+   "radiusOffset": 0.9653,
+   "footSpeed": 4.869,
    "gapSource": "pes2021_hit_data"
   }
  ],
  "ballConstraint": {
   "blendIn": 0.08,
   "blendOut": 0.12,
-  "maxSnapDistance": 0.22,
+  "maxSnapDistance": 0.6,
   "positionalWeightCurve": [
    [
     0.0,
@@ -107,14 +107,6 @@
  },
  "footLocks": [
   {
-   "foot": "L",
-   "startTime": 0.05,
-   "endTime": 0.3833,
-   "lockXZ": true,
-   "lockY": false,
-   "maxAllowedSlip": 0.03
-  },
-  {
    "foot": "R",
    "startTime": 0.0,
    "endTime": 0.1667,
@@ -129,30 +121,23 @@
   "blendTime": 0.08
  },
  "metrics": {
-  "contactGapM": 0.0306,
-  "minGapM": -0.102,
-  "baselineFootSlipXZ": 0.2189,
-  "baselineFootSlipY": 0.0535,
-  "newFootSlipXZ": 0.0175,
-  "newFootSlipY": 0.0043,
-  "ballSpeedJumpMps": 1.247,
+  "contactGapM": 0.9653,
+  "minGapM": -0.0648,
+  "baselineFootSlipXZ": 0.4498,
+  "baselineFootSlipY": 0.0448,
+  "newFootSlipXZ": 0.036,
+  "newFootSlipY": 0.0036,
+  "ballSpeedJumpMps": 1.254,
   "exitVelocityError": 0.0001,
-  "maxSnapDistance": 0.22
+  "maxSnapDistance": 0.6
  },
  "footLocksDebug": [
-  {
-   "foot": "L",
-   "startTime": 0.05,
-   "endTime": 0.3833,
-   "baselineSlipXZ": 0.2189,
-   "baselineSlipY": 0.0243
-  },
   {
    "foot": "R",
    "startTime": 0.0,
    "endTime": 0.1667,
-   "baselineSlipXZ": 0.0804,
-   "baselineSlipY": 0.0535
+   "baselineSlipXZ": 0.4498,
+   "baselineSlipY": 0.0448
   }
  ]
 }
